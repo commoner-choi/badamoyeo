@@ -27,6 +27,6 @@ public enum Experience {
 		return Arrays.stream(values())
 			.filter(experience -> experience.apiValue.equals(value))
 			.findFirst()
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported experience: " + value));
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 체험 종류입니다: " + value));
 	}
 }

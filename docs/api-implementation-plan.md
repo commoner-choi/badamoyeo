@@ -68,6 +68,7 @@ axios.post("/auth/refresh", {}, { withCredentials: true });
   - Issues service tokens
   - Redirects to the configured frontend OAuth success URL
   - Sends `refreshToken` through an `HttpOnly` cookie, not a URL query parameter
+  - On failure, redirects to the same URL with `error=cancelled`, `error=email_exists`, or `error=failed`
 
 ## Security and deployment settings
 
@@ -119,6 +120,11 @@ Sort values:
 - `community`
 - `nearby`
 
+`GET /dashboard` and `GET /spots` accept an optional `timeSlot` (`오전`, `오후`, `일`) that decides which forecast ranks the spots.
+If it is omitted, today uses the current half of the day. Spots without that slot are still listed.
+
+`keyword` matches both the spot name and the region.
+
 ## Community APIs
 
 Implemented post APIs:
@@ -147,6 +153,10 @@ Implemented comment APIs:
 - `PATCH /comments/{commentId}`
 - `DELETE /comments/{commentId}`
 
+`POST /posts/{postId}/comments` returns the created comment in the same shape as the list API.
+
+Length limits match the screen: post title 200, post content 2000, comment 1000, nickname 40 characters.
+
 Comment deletion is soft-delete based. Deleted comments remain in the tree with `status = DELETED` and placeholder content, so child replies can remain visible.
 
 ## User APIs
@@ -161,6 +171,10 @@ Implemented user APIs:
 - `GET /users/me/favorite-spots`
 - `DELETE /users/me`
 
+`DELETE /users/me` erases the account's personal data, posts, comments, likes, favorites, and uploaded image files.
+Post and comment rows stay with empty content because other users' comments and replies refer to them.
+An access token issued before withdrawal stays valid until it expires (30 minutes by default).
+
 `GET /users/me/favorite-spots` supports:
 
 - `page`
@@ -168,6 +182,11 @@ Implemented user APIs:
 - `targetDate`
 
 If `targetDate` is omitted, the API uses the current server date.
+
+## Error responses
+
+Errors are returned as `{"message": "..."}`. The screen shows `message` as is, so it is written in Korean for users.
+Requests without a login return `401`. The cause of a `5xx` is written only to the server log.
 
 ## Recommended next steps
 

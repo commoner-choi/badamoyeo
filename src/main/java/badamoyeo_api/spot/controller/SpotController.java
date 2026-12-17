@@ -32,6 +32,7 @@ public class SpotController {
 		@RequestParam String experience,
 		@RequestParam(defaultValue = "index") String sort,
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
+		@RequestParam(required = false) String timeSlot,
 		@RequestParam(required = false) String region,
 		@RequestParam(required = false) String keyword,
 		@RequestParam(defaultValue = "1") int page,
@@ -40,7 +41,7 @@ public class SpotController {
 		@RequestParam(required = false) Double userLng,
 		@AuthenticationPrincipal AuthUser authUser
 	) {
-		return spotService.findSpots(experience, sort, targetDate, region, keyword, page, pageSize, userLat, userLng, userId(authUser));
+		return spotService.findSpots(experience, sort, targetDate, timeSlot, region, keyword, page, pageSize, userLat, userLng, userId(authUser));
 	}
 
 	@GetMapping("/spots/{spotId}")

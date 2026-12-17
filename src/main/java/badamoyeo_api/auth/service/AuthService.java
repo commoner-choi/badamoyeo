@@ -3,6 +3,7 @@ package badamoyeo_api.auth.service;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,9 @@ import badamoyeo_api.auth.security.JwtTokenProvider;
 
 @Service
 public class AuthService {
+	public static final int MAX_NICKNAME_LENGTH = 40;
+	private static final int MAX_EMAIL_LENGTH = 255;
+	private static final Pattern EMAIL_PATTERN = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
 	private static final SecureRandom secureRandom = new SecureRandom();
 
 	private final AuthMapper authMapper;
@@ -49,10 +53,10 @@ public class AuthService {
 		validateSignup(request);
 		SignupRequest normalizedRequest = normalizeSignupRequest(request);
 		if (authMapper.existsByEmail(normalizedRequest.email())) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "email already exists");
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입된 이메일입니다.");
 		}
 		if (authMapper.existsByNickname(normalizedRequest.nickname())) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "nickname already exists");
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
 		}
 
 		authMapper.insertLocalUser(normalizedRequest, passwordEncoder.encode(normalizedRequest.password()));
@@ -63,19 +67,19 @@ public class AuthService {
 	@Transactional
 	public AuthResponse login(LoginRequest request) {
 		if (request == null || isBlank(request.email()) || isBlank(request.password())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email and password are required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일과 비밀번호를 입력해 주세요.");
 		}
 
 		LoginRequest normalizedRequest = normalizeLoginRequest(request);
 		UserAuthInfo user = authMapper.findByEmail(normalizedRequest.email());
 		if (user == null || !"ACTIVE".equals(user.status())) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid email or password");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
 		}
 		if (!"LOCAL".equals(user.provider()) || user.password() == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "use oauth login");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소셜 로그인으로 가입한 계정입니다. 소셜 로그인을 이용해 주세요.");
 		}
 		if (!passwordEncoder.matches(normalizedRequest.password(), user.password())) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid email or password");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
 		}
 
 		return issueTokens(user);
@@ -89,18 +93,18 @@ public class AuthService {
 	@Transactional
 	public AuthResponse refresh(String refreshTokenValue) {
 		if (isBlank(refreshTokenValue)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "refreshToken is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "로그인이 필요합니다.");
 		}
 
 		RefreshTokenRecord refreshToken = authMapper.findRefreshToken(refreshTokenValue);
 		if (refreshToken == null || Boolean.TRUE.equals(refreshToken.revoked())
 			|| !refreshToken.expiresAt().isAfter(LocalDateTime.now())) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid refresh token");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
 		UserAuthInfo user = authMapper.findById(refreshToken.userId());
 		if (user == null || !"ACTIVE".equals(user.status())) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid refresh token");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
 		return new AuthResponse(jwtTokenProvider.createAccessToken(user), refreshToken.token(), toUserResponse(user));
@@ -114,7 +118,7 @@ public class AuthService {
 	@Transactional
 	public void logout(String refreshToken) {
 		if (isBlank(refreshToken)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "refreshToken is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "로그인이 필요합니다.");
 		}
 		authMapper.revokeRefreshToken(refreshToken);
 	}
@@ -129,14 +133,14 @@ public class AuthService {
 		UserAuthInfo user = authMapper.findByProvider(oauthUser.provider(), oauthUser.providerId());
 		if (user != null) {
 			if (!"ACTIVE".equals(user.status())) {
-				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "inactive user");
+				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용할 수 없는 계정입니다.");
 			}
 			return issueTokens(user);
 		}
 
 		UserAuthInfo emailUser = authMapper.findByEmail(oauthUser.email());
 		if (emailUser != null) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "email already registered with another login method");
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "다른 로그인 방법으로 이미 가입된 이메일입니다.");
 		}
 
 		String nickname = uniqueNickname(oauthUser.nickname(), oauthUser.email());
@@ -164,10 +168,17 @@ public class AuthService {
 
 	private void validateSignup(SignupRequest request) {
 		if (request == null || isBlank(request.email()) || isBlank(request.password()) || isBlank(request.nickname())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email, password, nickname are required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일, 비밀번호, 닉네임을 모두 입력해 주세요.");
+		}
+		String email = request.email().trim();
+		if (email.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(email).matches()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "올바른 이메일을 입력해 주세요.");
+		}
+		if (request.nickname().trim().length() > MAX_NICKNAME_LENGTH) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "닉네임은 " + MAX_NICKNAME_LENGTH + "자 이하여야 합니다.");
 		}
 		if (request.password().length() < 8) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "password must be at least 8 characters");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 8자 이상이어야 합니다.");
 		}
 	}
 
@@ -194,13 +205,13 @@ public class AuthService {
 				return candidate;
 			}
 		}
-		throw new ResponseStatusException(HttpStatus.CONFLICT, "failed to create unique nickname");
+		throw new ResponseStatusException(HttpStatus.CONFLICT, "닉네임을 만들지 못했습니다. 다시 시도해 주세요.");
 	}
 
 	private String sanitizeNickname(String value) {
 		String sanitized = value == null ? "" : value.replaceAll("[^0-9A-Za-z가-힣_-]", "");
-		if (sanitized.length() > 40) {
-			return sanitized.substring(0, 40);
+		if (sanitized.length() > MAX_NICKNAME_LENGTH) {
+			return sanitized.substring(0, MAX_NICKNAME_LENGTH);
 		}
 		return sanitized;
 	}

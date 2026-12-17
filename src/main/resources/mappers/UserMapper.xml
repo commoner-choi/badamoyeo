@@ -45,12 +45,6 @@
 			AND status = 'ACTIVE'
 	</update>
 
-	<update id="deleteUser">
-		UPDATE users
-		SET status = 'DELETED'
-		WHERE id = #{userId}
-	</update>
-
 	<select id="findSecurityInfo" resultType="badamoyeo_api.user.dto.UserSecurityInfo">
 		SELECT
 			id AS userId,
