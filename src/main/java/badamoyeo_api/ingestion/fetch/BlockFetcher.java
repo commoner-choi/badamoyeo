@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -46,6 +47,7 @@ public class BlockFetcher {
 	private final RetryPolicy retryPolicy;
 	private final int requestBudget;
 
+	@Autowired
 	public BlockFetcher(MarineApiClient client) {
 		this(client, RetryPolicy.defaults(), DEFAULT_REQUEST_BUDGET);
 	}
