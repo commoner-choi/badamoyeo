@@ -68,6 +68,7 @@ axios.post("/auth/refresh", {}, { withCredentials: true });
   - Issues service tokens
   - Redirects to the configured frontend OAuth success URL
   - Sends `refreshToken` through an `HttpOnly` cookie, not a URL query parameter
+  - On failure, redirects to the same URL with `error=cancelled`, `error=email_exists`, or `error=failed`
 
 ## Security and deployment settings
 
