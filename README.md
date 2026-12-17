@@ -269,6 +269,8 @@ AI 분석 API 응답에는 `recommended`와 1문장으로 작성된 `recommendat
 
 게시글 목록 쿼리 테스트는 MySQL 8.4 컨테이너(Testcontainers)에서 실행되므로 Docker가 켜져 있어야 합니다.
 
+PR을 올리거나 `main`에 push하면 GitHub Actions가 같은 명령으로 테스트를 실행합니다(`.github/workflows/test.yml`).
+
 ## 인증 방식
 
 로그인과 회원가입 응답 body에는 `accessToken`이 내려갑니다. 프론트엔드는 이후 요청에 아래 헤더를 보냅니다.
