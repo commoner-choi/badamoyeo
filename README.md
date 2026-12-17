@@ -20,7 +20,7 @@ flowchart LR
     FE -->|REST API / HttpOnly refresh cookie| BE[Spring Boot API\nthis repository]
     BE --> DB[(MySQL)]
     BE --> MARINE[Marine forecast public API]
-    BE --> AI[AI recommendation and analysis]
+    BE --> AI[SSAFY GMS\nOpenAI Responses API]
 ```
 
 바다모여 서비스의 Spring Boot 백엔드 API입니다. 해양 예보 공공데이터를 수집하고, 대시보드/스팟/게시글/댓글/즐겨찾기/사용자 인증 API를 제공합니다.
@@ -32,6 +32,7 @@ flowchart LR
 - Spring Security
 - MyBatis
 - MySQL
+- OpenAI Responses API (SSAFY GMS 경유, `RestClient`로 직접 호출)
 - Gradle
 
 ## 실행 준비
@@ -63,7 +64,10 @@ OPENAPI_MARINE_SERVICE_KEY=...
 CORS_ALLOWED_ORIGINS=http://localhost:5173
 ```
 
-AI 챗봇을 사용할 경우 아래 값도 설정합니다. 설정하지 않으면 서버는 정상 실행되고 챗봇 API만 `503 Service Unavailable`을 반환합니다.
+AI 기능을 사용할 경우 아래 값도 설정합니다. 설정하지 않아도 서버는 정상 실행되며, AI를 호출해야 하는 기능만 동작하지 않습니다.
+
+- 챗봇과 장소별 AI 분석 API는 `503 Service Unavailable`을 반환합니다. 이미 저장된 분석은 그대로 조회됩니다.
+- 메인 AI 추천은 새로 생성되지 않고 로그만 남습니다.
 
 ```bash
 OPENAI_API_KEY=...
@@ -104,13 +108,26 @@ REFRESH_TOKEN_COOKIE_SECURE=true
 http://localhost:8080
 ```
 
+## AI 호출 구조
+
+챗봇, 메인 추천, 상세 분석은 모두 `GmsResponsesClient` 하나로 GMS의 Responses API를 호출합니다.
+AI 프레임워크 없이 Spring의 `RestClient`로 요청을 보내고 응답 JSON을 직접 해석합니다.
+
+| 기능 | 사용하는 코드 | 응답을 받는 방식 |
+|---|---|---|
+| 챗봇 | `GmsAiChatbotService` | 일반 텍스트 또는 함수 호출(`function_call`) |
+| 메인 추천 | `GmsAiRecommendationGenerator` | JSON 객체 |
+| 상세 분석 | `GmsAiSpotAnalysisGenerator` | JSON 객체 |
+
+GMS 호출이 실패하거나 응답이 비어 있거나 해석할 수 없으면 `502 Bad Gateway`로 처리합니다.
+호출마다 모델, 응답 ID, 입력·출력 토큰 수를 로그로 남깁니다.
+
 ## AI 챗봇
 
-로그인 후 access token을 포함해 챗봇 응답 리소스를 생성합니다.
+로그인하지 않아도 호출할 수 있습니다.
 
 ```http
 POST /ai/chat-completions
-Authorization: Bearer {accessToken}
 Content-Type: application/json
 
 {
@@ -127,8 +144,15 @@ Content-Type: application/json
 }
 ```
 
-장소 추천·비추천 질문에는 Spring AI Tool Calling으로 `spots`와 `marine_forecasts`를 먼저 조회합니다.
-AI는 DB에 저장된 장소와 가장 가까운 날짜의 예보만 근거로 답하며, 응답에 데이터 기준일을 포함하도록 설정되어 있습니다.
+챗봇은 아래 순서로 답합니다.
+
+1. 해양 레저와 관련 없는 질문은 키워드로 걸러 AI를 호출하지 않고 안내 문구를 반환합니다.
+2. 질문과 함께 `searchMarineSpots` 함수 정의를 AI에 보냅니다.
+3. AI가 함수 호출을 요청하면 서버가 그 인자로 `spots`와 `marine_forecasts`를 조회합니다. 날짜가 없으면 오늘과 가장 가까운 예보를 찾습니다.
+4. 조회 결과는 AI에 다시 보내지 않고 서버가 정해진 형식의 문장으로 만듭니다. 장소는 최대 2곳이며, 장소명·시간대·종합지수·지표는 DB 값으로 채웁니다.
+5. 함수 호출이 없으면 AI가 쓴 답변을 500자 이내로 잘라 반환합니다. 준비물·안전수칙 같은 일반 질문이 여기에 해당합니다.
+
+함수를 부를지는 AI가 정하지만 실행은 서버가 하며, 등록하지 않은 함수 이름은 `502`로 거부합니다.
 
 ## 메인 AI 장소 추천
 
