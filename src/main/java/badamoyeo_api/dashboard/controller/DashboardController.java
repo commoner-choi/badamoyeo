@@ -39,9 +39,10 @@ public class DashboardController {
 		@RequestParam(required = false) Double userLng,
 		@RequestParam(required = false) Double userLat,
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
+		@RequestParam(required = false) String timeSlot,
 		@AuthenticationPrincipal AuthUser authUser
 	) {
-		return dashboardService.findDashboard(experience, limit, sort, targetDate, userLat, userLng, userId(authUser));
+		return dashboardService.findDashboard(experience, limit, sort, targetDate, timeSlot, userLat, userLng, userId(authUser));
 	}
 
 	private Long userId(AuthUser authUser) {
