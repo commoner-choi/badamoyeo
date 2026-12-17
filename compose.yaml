@@ -1,0 +1,44 @@
+# 로컬 실행용. 사용법은 README 의 "Docker로 실행" 참고.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: badamoyeo
+      MYSQL_USER: ssafy
+      MYSQL_PASSWORD: ssafy
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    # created_at 등은 MySQL 이 CURRENT_TIMESTAMP 로 채우므로 DB 시간대도 앱과 맞춘다.
+    command: --default-time-zone=+09:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 데이터가 비어 있는 첫 실행 때만 적용된다.
+      - ./docs/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP 를 받지 않는다. 127.0.0.1 로 접속돼야 스키마 생성까지 끝난 것이다.
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD -e 'SELECT 1' $$MYSQL_DATABASE"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  api:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # API 키와 OAuth 값처럼 선택 항목은 .env 에 적은 것만 전달된다.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/badamoyeo?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      DB_USERNAME: ssafy
+      DB_PASSWORD: ssafy
+      JWT_SECRET: ${JWT_SECRET:?.env 파일에 JWT_SECRET을 설정하세요. 예) openssl rand -base64 48}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  mysql-data:
+  uploads:
