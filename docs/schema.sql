@@ -53,7 +53,9 @@ CREATE TABLE IF NOT EXISTS posts (
 	updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	PRIMARY KEY (id),
 	KEY fk_posts_user (user_id),
-	KEY idx_posts_spot_created (spot_id, created_at),
+	KEY idx_posts_spot_status_created (spot_id, status, created_at),
+	KEY idx_posts_status_created (status, created_at),
+	KEY idx_posts_status_popular (status, like_count, comment_count, created_at),
 	CONSTRAINT fk_posts_spot FOREIGN KEY (spot_id) REFERENCES spots (id),
 	CONSTRAINT fk_posts_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

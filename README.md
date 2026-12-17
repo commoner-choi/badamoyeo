@@ -246,6 +246,8 @@ AI 분석 API 응답에는 `recommended`와 1문장으로 작성된 `recommendat
 ./gradlew test
 ```
 
+게시글 목록 쿼리 테스트는 MySQL 8.4 컨테이너(Testcontainers)에서 실행되므로 Docker가 켜져 있어야 합니다.
+
 ## 인증 방식
 
 로그인과 회원가입 응답 body에는 `accessToken`이 내려갑니다. 프론트엔드는 이후 요청에 아래 헤더를 보냅니다.
@@ -295,6 +297,8 @@ POST /admin/ingest/marine-forecasts
 
 - `docs/schema.sql`: 신규 DB 생성용 스키마
 - `docs/ingestion-optimization.sql`: 기존 DB 보정용 SQL
+- `docs/post-list-index.sql`: 기존 DB에 게시글 목록 인덱스를 추가하는 SQL
+- `docs/perf/post-list-query.md`: 장소·게시글 목록 조회 측정 결과와 인덱스를 고른 이유
 
 ## Postman
 
