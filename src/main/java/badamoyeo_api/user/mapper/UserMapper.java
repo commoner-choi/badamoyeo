@@ -22,8 +22,6 @@ public interface UserMapper {
 
 	void updateProfileImage(@Param("userId") Long userId, @Param("profileImageUrl") String profileImageUrl);
 
-	void deleteUser(@Param("userId") Long userId);
-
 	UserSecurityInfo findSecurityInfo(@Param("userId") Long userId);
 
 	void updatePassword(@Param("userId") Long userId, @Param("encodedPassword") String encodedPassword);
