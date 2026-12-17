@@ -22,9 +22,9 @@ public class DashboardService {
 		return spotService.findMarkers(experience, targetDate, timeSlot);
 	}
 
-	public DashboardResponse findDashboard(String experience, int limit, String sort, LocalDate targetDate,
+	public DashboardResponse findDashboard(String experience, int limit, String sort, LocalDate targetDate, String timeSlot,
 		Double userLat, Double userLng, Long userId) {
-		List<SpotCardResponse> items = spotService.findTopSpots(experience, sort, targetDate, limit, userLat, userLng, userId);
+		List<SpotCardResponse> items = spotService.findTopSpots(experience, sort, targetDate, timeSlot, limit, userLat, userLng, userId);
 		long totalCount = spotService.countSpots(experience, targetDate);
 		return new DashboardResponse(totalCount, items);
 	}

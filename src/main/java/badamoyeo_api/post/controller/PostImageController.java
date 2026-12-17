@@ -29,10 +29,10 @@ public class PostImageController {
 	@PostMapping("/posts/images")
 	public ImagesUploadResponse uploadPostImages(@RequestPart("images") MultipartFile[] images) {
 		if (images == null || images.length == 0) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "images are required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지를 선택해 주세요.");
 		}
 		if (images.length > maxImageCount) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "post images must be " + maxImageCount + " or fewer");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진은 " + maxImageCount + "장까지 올릴 수 있습니다.");
 		}
 		return new ImagesUploadResponse(fileStorageService.storeImages(Arrays.asList(images), "posts"));
 	}

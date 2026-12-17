@@ -1,8 +1,11 @@
 package badamoyeo_api.config;
 
+import java.util.Map;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -12,14 +15,18 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import badamoyeo_api.auth.security.JwtAuthenticationFilter;
 
 @Configuration
 public class SecurityConfig {
 	private final JwtAuthenticationFilter jwtAuthenticationFilter;
+	private final ObjectMapper objectMapper;
 
-	public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+	public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, ObjectMapper objectMapper) {
 		this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+		this.objectMapper = objectMapper;
 	}
 
 	@Bean
@@ -58,6 +65,12 @@ public class SecurityConfig {
 				).authenticated()
 				.anyRequest().authenticated()
 			)
+			.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, exception) -> {
+				// 기본값은 본문 없는 403 이다. 화면은 401 을 받아야 토큰을 다시 발급받는다.
+				response.setStatus(HttpStatus.UNAUTHORIZED.value());
+				response.setContentType("application/json;charset=UTF-8");
+				objectMapper.writeValue(response.getWriter(), Map.of("message", "로그인이 필요합니다."));
+			}))
 			.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 			.build();
 	}

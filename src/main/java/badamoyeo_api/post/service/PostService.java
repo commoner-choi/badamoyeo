@@ -23,6 +23,8 @@ import badamoyeo_api.post.mapper.PostMapper;
 
 @Service
 public class PostService {
+	private static final int MAX_CONTENT_LENGTH = 2000;
+
 	private final PostMapper postMapper;
 	private final int maxImageCount;
 
@@ -64,7 +66,7 @@ public class PostService {
 		PostCreateRequest normalizedRequest = normalizeCreateRequest(request);
 		validateImageUrls(normalizedRequest.imageUrls());
 		if (!postMapper.existsActiveSpot(spotId)) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "spot not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
 		}
 
 		PostInsertCommand command = new PostInsertCommand(spotId, userId, normalizedRequest.title(), normalizedRequest.content());
@@ -107,7 +109,7 @@ public class PostService {
 	private PostRow findActivePost(Long postId, Long userId) {
 		PostRow post = postMapper.findPost(postId, userId);
 		if (post == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "post not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다.");
 		}
 		return post;
 	}
@@ -156,7 +158,7 @@ public class PostService {
 		}
 		String normalizedSort = sort.trim().toLowerCase();
 		if (!List.of("latest", "popular").contains(normalizedSort)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported post sort");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 정렬입니다.");
 		}
 		return normalizedSort;
 	}
@@ -183,33 +185,36 @@ public class PostService {
 			.filter(imageUrl -> imageUrl != null && !imageUrl.isBlank())
 			.count();
 		if (validImageCount > maxImageCount) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "post images must be " + maxImageCount + " or fewer");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진은 " + maxImageCount + "장까지 올릴 수 있습니다.");
 		}
 	}
 
 	private void validatePostRequest(PostCreateRequest request) {
 		if (request == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request body is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요청 내용이 비어 있습니다.");
 		}
 		validatePost(request.title(), request.content());
 	}
 
 	private void validatePostRequest(PostUpdateRequest request) {
 		if (request == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request body is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요청 내용이 비어 있습니다.");
 		}
 		validatePost(request.title(), request.content());
 	}
 
 	private void validatePost(String title, String content) {
 		if (title == null || title.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제목을 입력해 주세요.");
 		}
 		if (title.trim().length() > 200) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title must be 200 characters or less");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제목은 200자 이하여야 합니다.");
 		}
 		if (content == null || content.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "내용을 입력해 주세요.");
+		}
+		if (content.trim().length() > MAX_CONTENT_LENGTH) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "내용은 " + MAX_CONTENT_LENGTH + "자 이하여야 합니다.");
 		}
 	}
 
@@ -223,13 +228,13 @@ public class PostService {
 
 	private void requireWriter(PostRow post, Long userId) {
 		if (!post.writerId().equals(userId)) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "writer only");
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 수정하거나 삭제할 수 있습니다.");
 		}
 	}
 
 	private void requireUser(Long userId) {
 		if (userId == null) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authorization required");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
 		}
 	}
 }

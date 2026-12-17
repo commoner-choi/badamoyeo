@@ -6,6 +6,7 @@ public record SpotSearchCondition(
 	String experience,
 	String sort,
 	LocalDate targetDate,
+	String timeSlot,
 	String region,
 	String keyword,
 	Double userLat,

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+	"https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="badamoyeo_api.user.mapper.WithdrawalMapper">
+
+	<select id="findImageUrls" resultType="string">
+		SELECT profile_image_url
+		FROM users
+		WHERE id = #{userId}
+			AND profile_image_url IS NOT NULL
+		UNION
+		SELECT pi.image_url
+		FROM post_images pi
+		JOIN posts p ON p.id = pi.post_id
+		WHERE p.user_id = #{userId}
+	</select>
+
+	<!-- 같은 사진이 상대 주소와 절대 주소로 나뉘어 저장될 수 있어 파일 경로로 비교한다. -->
+	<select id="isImageInUse" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM post_images WHERE image_url LIKE CONCAT('%/', #{storedPath}))
+			OR EXISTS (SELECT 1 FROM users WHERE profile_image_url LIKE CONCAT('%/', #{storedPath}))
+	</select>
+
+	<update id="subtractSpotPostCounts">
+		UPDATE spots s
+		JOIN (
+			SELECT spot_id, COUNT(*) AS cnt
+			FROM posts
+			WHERE user_id = #{userId}
+				AND status = 'ACTIVE'
+			GROUP BY spot_id
+		) mine ON mine.spot_id = s.id
+		SET s.post_count = GREATEST(s.post_count - mine.cnt, 0)
+	</update>
+
+	<update id="subtractPostCommentCounts">
+		UPDATE posts p
+		JOIN (
+			SELECT post_id, COUNT(*) AS cnt
+			FROM comments
+			WHERE user_id = #{userId}
+				AND status = 'ACTIVE'
+			GROUP BY post_id
+		) mine ON mine.post_id = p.id
+		SET p.comment_count = GREATEST(p.comment_count - mine.cnt, 0)
+	</update>
+
+	<update id="subtractPostLikeCounts">
+		UPDATE posts p
+		JOIN post_likes pl
+			ON pl.post_id = p.id
+			AND pl.user_id = #{userId}
+		SET p.like_count = GREATEST(p.like_count - 1, 0)
+	</update>
+
+	<delete id="deleteLikes">
+		DELETE FROM post_likes WHERE user_id = #{userId}
+	</delete>
+
+	<delete id="deleteFavorites">
+		DELETE FROM favorite_spots WHERE user_id = #{userId}
+	</delete>
+
+	<delete id="deleteRefreshTokens">
+		DELETE FROM refresh_tokens WHERE user_id = #{userId}
+	</delete>
+
+	<delete id="deletePostImages">
+		DELETE pi
+		FROM post_images pi
+		JOIN posts p ON p.id = pi.post_id
+		WHERE p.user_id = #{userId}
+	</delete>
+
+	<update id="eraseComments">
+		UPDATE comments
+		SET status = 'DELETED', content = ''
+		WHERE user_id = #{userId}
+	</update>
+
+	<update id="erasePosts">
+		UPDATE posts
+		SET status = 'DELETED', title = '', content = ''
+		WHERE user_id = #{userId}
+	</update>
+
+	<!-- email 과 nickname 은 유일해야 하므로 비우지 않고 임의 값으로 바꾼다. 원래 값은 다시 가입할 때 쓸 수 있다. -->
+	<update id="anonymizeUser">
+		UPDATE users
+		SET status = 'DELETED',
+			email = CONCAT('deleted-', UUID(), '@deleted.invalid'),
+			nickname = CONCAT('deleted-', UUID()),
+			password = NULL,
+			profile_image_url = NULL,
+			provider_id = NULL
+		WHERE id = #{userId}
+	</update>
+</mapper>

@@ -5,10 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FileStorageService {
+	private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 	private static final Pattern CATEGORY_PATTERN = Pattern.compile("[a-zA-Z0-9_-]+");
 	private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "webp");
 	private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
@@ -28,6 +33,7 @@ public class FileStorageService {
 
 	private final Path uploadDirectory;
 	private final String publicUrlPrefix;
+	private final Pattern storedUrlPattern;
 	private final long maxFileSizeBytes;
 
 	public FileStorageService(
@@ -37,12 +43,15 @@ public class FileStorageService {
 	) {
 		this.uploadDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize();
 		this.publicUrlPrefix = trimTrailingSlash(publicUrlPrefix);
+		this.storedUrlPattern = Pattern.compile(
+			Pattern.quote(this.publicUrlPrefix) + "/([a-zA-Z0-9_-]+/[0-9a-f-]{36}\\.[a-z]+)$"
+		);
 		this.maxFileSizeBytes = maxFileSizeBytes;
 	}
 
 	public List<String> storeImages(List<MultipartFile> files, String category) {
 		if (files == null || files.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "images are required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지를 선택해 주세요.");
 		}
 		return files.stream()
 			.map(file -> storeImage(file, category))
@@ -70,23 +79,37 @@ public class FileStorageService {
 		return publicUrlPrefix + "/" + normalizedCategory + "/" + filename;
 	}
 
+	/** 이 서버가 저장한 이미지 주소면 업로드 폴더 안의 경로를 돌려준다. 절대 주소도 받는다. */
+	public Optional<String> storedPath(String imageUrl) {
+		Matcher matcher = storedUrlPattern.matcher(imageUrl);
+		return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+	}
+
+	public void delete(String storedPath) {
+		try {
+			Files.deleteIfExists(uploadDirectory.resolve(storedPath));
+		} catch (IOException exception) {
+			log.warn("Failed to delete uploaded image. path={}", storedPath, exception);
+		}
+	}
+
 	private void validate(MultipartFile file) {
 		if (file == null || file.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image file is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지를 선택해 주세요.");
 		}
 		if (file.getSize() > maxFileSizeBytes) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image file is too large");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지 용량이 너무 큽니다.");
 		}
 
 		String extension = extension(file.getOriginalFilename());
 		if (!ALLOWED_EXTENSIONS.contains(extension)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported image extension");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
 		}
 
 		String contentType = file.getContentType();
 		contentType = contentType == null ? null : contentType.toLowerCase();
 		if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported image content type");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
 		}
 	}
 
@@ -99,11 +122,11 @@ public class FileStorageService {
 
 	private String extension(String originalFilename) {
 		if (originalFilename == null || !originalFilename.contains(".")) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image extension is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지 파일을 확인할 수 없습니다. jpg, png, gif, webp 파일을 올려 주세요.");
 		}
 		String extension = originalFilename.substring(originalFilename.lastIndexOf('.') + 1).toLowerCase();
 		if (extension.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image extension is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지 파일을 확인할 수 없습니다. jpg, png, gif, webp 파일을 올려 주세요.");
 		}
 		return extension;
 	}

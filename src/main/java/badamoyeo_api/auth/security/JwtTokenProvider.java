@@ -69,7 +69,7 @@ public class JwtTokenProvider {
 		Map<String, Object> payload = parsePayload(token);
 		long expiresAt = number(payload.get("exp"));
 		if (Instant.now().getEpochSecond() >= expiresAt) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "access token expired");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
 		return new AuthUser(
@@ -99,13 +99,13 @@ public class JwtTokenProvider {
 		try {
 			String[] parts = token.split("\\.");
 			if (parts.length != 3) {
-				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid access token");
+				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인 정보가 올바르지 않습니다. 다시 로그인해 주세요.");
 			}
 
 			String unsignedToken = parts[0] + "." + parts[1];
 			String expectedSignature = sign(unsignedToken);
 			if (!constantTimeEquals(expectedSignature, parts[2])) {
-				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid access token");
+				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인 정보가 올바르지 않습니다. 다시 로그인해 주세요.");
 			}
 
 			String json = new String(BASE64_URL_DECODER.decode(parts[1]), StandardCharsets.UTF_8);
@@ -113,7 +113,7 @@ public class JwtTokenProvider {
 		} catch (ResponseStatusException exception) {
 			throw exception;
 		} catch (Exception exception) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid access token", exception);
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인 정보가 올바르지 않습니다. 다시 로그인해 주세요.", exception);
 		}
 	}
 

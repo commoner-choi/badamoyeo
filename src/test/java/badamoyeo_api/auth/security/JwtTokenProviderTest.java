@@ -65,7 +65,7 @@ class JwtTokenProviderTest {
 
 		assertThatThrownBy(() -> provider.parseAccessToken(forged))
 			.isInstanceOf(ResponseStatusException.class)
-			.hasMessageContaining("invalid access token");
+			.hasMessageContaining("로그인 정보가 올바르지 않습니다.");
 	}
 
 	private static UserAuthInfo user(String role) {

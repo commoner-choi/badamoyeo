@@ -1,5 +1,7 @@
 package badamoyeo_api.spot.dto;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
@@ -17,8 +19,17 @@ public final class ForecastTimeSlot {
 		}
 		String normalized = value.trim();
 		if (!SUPPORTED_VALUES.contains(normalized)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported timeSlot: " + value);
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 시간대입니다: " + value);
 		}
 		return normalized;
+	}
+
+	/** 순위와 대표 예보에 먼저 쓸 시간대. 고르지 않았으면 오늘만 지금 시각에 맞추고, 정할 근거가 없으면 null. */
+	public static String preferred(String requested, LocalDate targetDate, LocalDateTime now) {
+		String normalized = normalize(requested);
+		if (normalized != null || !now.toLocalDate().equals(targetDate)) {
+			return normalized;
+		}
+		return now.getHour() < 12 ? "오전" : "오후";
 	}
 }

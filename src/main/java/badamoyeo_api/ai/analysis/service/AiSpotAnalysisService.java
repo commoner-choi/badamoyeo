@@ -34,7 +34,7 @@ public class AiSpotAnalysisService {
 	public AiSpotAnalysisResponse findOrCreate(Long spotId, LocalDate targetDate) {
 		AiSpotAnalysisSource source = analysisMapper.findSource(spotId, targetDate);
 		if (source == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "spot forecast not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 날짜의 예보를 찾을 수 없습니다.");
 		}
 		return findOrCreate(source);
 	}
@@ -42,7 +42,7 @@ public class AiSpotAnalysisService {
 	public AiSpotAnalysisResponse findOrCreateByForecastId(Long forecastId) {
 		AiSpotAnalysisSource source = analysisMapper.findSourceByForecastId(forecastId);
 		if (source == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "spot forecast not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 날짜의 예보를 찾을 수 없습니다.");
 		}
 		return findOrCreate(source);
 	}
