@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import badamoyeo_api.auth.dto.AuthUser;
 import badamoyeo_api.comment.dto.CommentCreateRequest;
-import badamoyeo_api.comment.dto.CommentCreateResponse;
 import badamoyeo_api.comment.dto.CommentResponse;
 import badamoyeo_api.comment.dto.CommentUpdateRequest;
 import badamoyeo_api.comment.service.CommentService;
@@ -35,7 +34,7 @@ public class CommentController {
 
 	@PostMapping("/posts/{postId}/comments")
 	@ResponseStatus(HttpStatus.CREATED)
-	public CommentCreateResponse createComment(
+	public CommentResponse createComment(
 		@PathVariable Long postId,
 		@RequestBody CommentCreateRequest request,
 		@AuthenticationPrincipal AuthUser authUser
