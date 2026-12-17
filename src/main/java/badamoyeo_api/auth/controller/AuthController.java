@@ -3,6 +3,8 @@ package badamoyeo_api.auth.controller;
 import java.net.URI;
 import java.time.Duration;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,6 +34,8 @@ import badamoyeo_api.auth.service.AuthService;
 
 @RestController
 public class AuthController {
+	private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+
 	private final AuthService authService;
 	private final GoogleOAuthClient googleOAuthClient;
 	private final KakaoOAuthClient kakaoOAuthClient;
@@ -104,11 +108,22 @@ public class AuthController {
 	@GetMapping("/auth/oauth/{provider}/callback")
 	public ResponseEntity<Void> oauthCallback(
 		@PathVariable String provider,
-		@RequestParam String code,
+		@RequestParam(required = false) String code,
 		@RequestParam(required = false) String state
 	) {
-		OAuthUserInfo oauthUser = fetchUserInfo(provider, code, state);
-		return redirectToFrontend(authService.oauthLogin(oauthUser));
+		// 브라우저가 직접 여는 주소라 실패해도 JSON 대신 앱 화면으로 돌려보낸다.
+		if (code == null) {
+			return redirectToFrontendWithError("cancelled");
+		}
+		try {
+			OAuthUserInfo oauthUser = fetchUserInfo(provider, code, state);
+			return redirectToFrontend(authService.oauthLogin(oauthUser));
+		} catch (RuntimeException exception) {
+			log.warn("OAuth login failed. provider={}", provider, exception);
+			boolean emailExists = exception instanceof ResponseStatusException failure
+				&& HttpStatus.CONFLICT.equals(failure.getStatusCode());
+			return redirectToFrontendWithError(emailExists ? "email_exists" : "failed");
+		}
 	}
 
 	private URI authorizationUri(String provider, String state) {
@@ -138,6 +153,18 @@ public class AuthController {
 		return ResponseEntity.status(HttpStatus.FOUND)
 			.location(location)
 			.header(HttpHeaders.SET_COOKIE, refreshTokenCookie(response.refreshToken()).toString())
+			.build();
+	}
+
+	private ResponseEntity<Void> redirectToFrontendWithError(String error) {
+		URI location = UriComponentsBuilder
+			.fromUriString(oauthSuccessRedirectUri)
+			.queryParam("error", error)
+			.build()
+			.encode()
+			.toUri();
+		return ResponseEntity.status(HttpStatus.FOUND)
+			.location(location)
 			.build();
 	}
 
