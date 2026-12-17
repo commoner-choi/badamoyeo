@@ -2,6 +2,7 @@ package badamoyeo_api.ai.service;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +61,7 @@ public class GmsAiChatbotService implements ChatbotService {
 		Map.entry("tideStage", "물때"),
 		Map.entry("level", "등급")
 	);
+	private static final DateTimeFormatter FORECAST_DATE = DateTimeFormatter.ofPattern("M월 d일");
 	private static final String SYSTEM_PROMPT = """
 		당신은 대한민국 해양 레저 앱 '바다모여'의 안내 챗봇입니다.
 		바다 여행, 해수욕, 갯벌 체험, 스쿠버다이빙, 낚시, 서핑에 관해
@@ -256,6 +258,7 @@ public class GmsAiChatbotService implements ChatbotService {
 			answer.append("\n- ")
 				.append(item.spotName())
 				.append("(")
+				.append(item.forecastDate() == null ? "" : item.forecastDate().format(FORECAST_DATE) + " ")
 				.append(blankToDefault(item.timeSlot(), "예보"))
 				.append(") - ")
 				.append(blankToDefault(item.totalIndex(), "지수 정보 없음"))
