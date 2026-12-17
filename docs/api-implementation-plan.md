@@ -153,6 +153,10 @@ Implemented comment APIs:
 - `PATCH /comments/{commentId}`
 - `DELETE /comments/{commentId}`
 
+`POST /posts/{postId}/comments` returns the created comment in the same shape as the list API.
+
+Length limits match the screen: post title 200, post content 2000, comment 1000, nickname 40 characters.
+
 Comment deletion is soft-delete based. Deleted comments remain in the tree with `status = DELETED` and placeholder content, so child replies can remain visible.
 
 ## User APIs
@@ -174,6 +178,11 @@ Implemented user APIs:
 - `targetDate`
 
 If `targetDate` is omitted, the API uses the current server date.
+
+## Error responses
+
+Errors are returned as `{"message": "..."}`. The screen shows `message` as is, so it is written in Korean for users.
+Requests without a login return `401`. The cause of a `5xx` is written only to the server log.
 
 ## Recommended next steps
 

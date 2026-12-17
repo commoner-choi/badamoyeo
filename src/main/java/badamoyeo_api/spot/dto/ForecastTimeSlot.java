@@ -19,7 +19,7 @@ public final class ForecastTimeSlot {
 		}
 		String normalized = value.trim();
 		if (!SUPPORTED_VALUES.contains(normalized)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported timeSlot: " + value);
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 시간대입니다: " + value);
 		}
 		return normalized;
 	}

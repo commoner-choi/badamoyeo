@@ -131,7 +131,7 @@ public class AuthController {
 			case "google" -> googleOAuthClient.authorizationUri(state);
 			case "kakao" -> kakaoOAuthClient.authorizationUri(state);
 			case "naver" -> naverOAuthClient.authorizationUri(state);
-			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported oauth provider");
+			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 로그인 방법입니다.");
 		};
 	}
 
@@ -140,7 +140,7 @@ public class AuthController {
 			case "google" -> googleOAuthClient.fetchUserInfo(code);
 			case "kakao" -> kakaoOAuthClient.fetchUserInfo(code);
 			case "naver" -> naverOAuthClient.fetchUserInfo(code, state);
-			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported oauth provider");
+			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 로그인 방법입니다.");
 		};
 	}
 

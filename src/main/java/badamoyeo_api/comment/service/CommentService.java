@@ -20,6 +20,7 @@ import badamoyeo_api.comment.mapper.CommentMapper;
 
 @Service
 public class CommentService {
+	private static final int MAX_CONTENT_LENGTH = 1000;
 	private static final String DELETED_CONTENT = "삭제된 댓글입니다.";
 
 	private final CommentMapper commentMapper;
@@ -30,7 +31,7 @@ public class CommentService {
 
 	public List<CommentResponse> findComments(Long postId) {
 		if (!commentMapper.existsActivePost(postId)) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "post not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다.");
 		}
 
 		List<CommentRow> rows = commentMapper.findCommentsByPost(postId);
@@ -58,17 +59,17 @@ public class CommentService {
 	public CommentResponse createComment(Long postId, Long userId, CommentCreateRequest request) {
 		validateContent(request == null ? null : request.content());
 		if (!commentMapper.existsActivePost(postId)) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "post not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다.");
 		}
 
 		Long parentCommentId = request.parentCommentId();
 		if (parentCommentId != null) {
 			CommentRow parent = commentMapper.findComment(parentCommentId);
 			if (parent == null || !"ACTIVE".equals(parent.status()) || !parent.postId().equals(postId)) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid parent comment");
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "답글을 달 댓글을 찾을 수 없습니다.");
 			}
 			if (parent.parentCommentId() != null) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nested replies are not supported");
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "답글에는 다시 답글을 달 수 없습니다.");
 			}
 		}
 
@@ -101,7 +102,7 @@ public class CommentService {
 	private CommentRow requireComment(Long commentId) {
 		CommentRow comment = commentMapper.findComment(commentId);
 		if (comment == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "comment not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
 		}
 		return comment;
 	}
@@ -109,20 +110,23 @@ public class CommentService {
 	private CommentRow requireActiveComment(Long commentId) {
 		CommentRow comment = requireComment(commentId);
 		if (!"ACTIVE".equals(comment.status())) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "comment not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
 		}
 		return comment;
 	}
 
 	private void requireWriter(CommentRow comment, Long userId) {
 		if (!comment.writerId().equals(userId)) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "writer only");
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 수정하거나 삭제할 수 있습니다.");
 		}
 	}
 
 	private void validateContent(String content) {
 		if (content == null || content.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "댓글을 입력해 주세요.");
+		}
+		if (content.trim().length() > MAX_CONTENT_LENGTH) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "댓글은 " + MAX_CONTENT_LENGTH + "자 이하여야 합니다.");
 		}
 	}
 
