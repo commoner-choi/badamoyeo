@@ -99,7 +99,7 @@ class GmsAiChatbotServiceTest {
 
 		String content = service.complete("제주 서핑 추천해줘").content();
 
-		assertThat(content).contains("추천할 만한 장소입니다.", "중문색달해수욕장");
+		assertThat(content).contains("추천할 만한 장소입니다.", "중문색달해수욕장(6월 29일 오전)");
 		assertThat(content).contains("파고 1.2m");
 		assertThat(content).doesNotContain("waveHeight");
 		verify(responsesClient, never()).outputText(any());
