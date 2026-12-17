@@ -12,7 +12,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.comment.dto.CommentCreateCommand;
 import badamoyeo_api.comment.dto.CommentCreateRequest;
-import badamoyeo_api.comment.dto.CommentCreateResponse;
 import badamoyeo_api.comment.dto.CommentResponse;
 import badamoyeo_api.comment.dto.CommentRow;
 import badamoyeo_api.comment.dto.CommentUpdateRequest;
@@ -56,7 +55,7 @@ public class CommentService {
 	}
 
 	@Transactional
-	public CommentCreateResponse createComment(Long postId, Long userId, CommentCreateRequest request) {
+	public CommentResponse createComment(Long postId, Long userId, CommentCreateRequest request) {
 		validateContent(request == null ? null : request.content());
 		if (!commentMapper.existsActivePost(postId)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "post not found");
@@ -76,7 +75,7 @@ public class CommentService {
 		CommentCreateCommand command = new CommentCreateCommand(postId, userId, parentCommentId, request.content().trim());
 		commentMapper.insertComment(command);
 		commentMapper.incrementPostCommentCount(postId);
-		return new CommentCreateResponse(command.getId());
+		return toResponse(new MutableComment(requireComment(command.getId())));
 	}
 
 	@Transactional
