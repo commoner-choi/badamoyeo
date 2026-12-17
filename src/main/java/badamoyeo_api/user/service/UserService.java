@@ -30,11 +30,14 @@ public class UserService {
 	private final UserMapper userMapper;
 	private final PasswordEncoder passwordEncoder;
 	private final SpotService spotService;
+	private final WithdrawalService withdrawalService;
 
-	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService) {
+	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
+		WithdrawalService withdrawalService) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
+		this.withdrawalService = withdrawalService;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -135,7 +138,7 @@ public class UserService {
 				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "비밀번호가 일치하지 않습니다.");
 			}
 		}
-		userMapper.deleteUser(userId);
+		withdrawalService.withdraw(userId);
 	}
 
 	private void requireUser(Long userId) {

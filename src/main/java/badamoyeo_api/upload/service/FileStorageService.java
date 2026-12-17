@@ -5,10 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FileStorageService {
+	private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 	private static final Pattern CATEGORY_PATTERN = Pattern.compile("[a-zA-Z0-9_-]+");
 	private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "webp");
 	private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
@@ -28,6 +33,7 @@ public class FileStorageService {
 
 	private final Path uploadDirectory;
 	private final String publicUrlPrefix;
+	private final Pattern storedUrlPattern;
 	private final long maxFileSizeBytes;
 
 	public FileStorageService(
@@ -37,6 +43,9 @@ public class FileStorageService {
 	) {
 		this.uploadDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize();
 		this.publicUrlPrefix = trimTrailingSlash(publicUrlPrefix);
+		this.storedUrlPattern = Pattern.compile(
+			Pattern.quote(this.publicUrlPrefix) + "/([a-zA-Z0-9_-]+/[0-9a-f-]{36}\\.[a-z]+)$"
+		);
 		this.maxFileSizeBytes = maxFileSizeBytes;
 	}
 
@@ -68,6 +77,20 @@ public class FileStorageService {
 		}
 
 		return publicUrlPrefix + "/" + normalizedCategory + "/" + filename;
+	}
+
+	/** 이 서버가 저장한 이미지 주소면 업로드 폴더 안의 경로를 돌려준다. 절대 주소도 받는다. */
+	public Optional<String> storedPath(String imageUrl) {
+		Matcher matcher = storedUrlPattern.matcher(imageUrl);
+		return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+	}
+
+	public void delete(String storedPath) {
+		try {
+			Files.deleteIfExists(uploadDirectory.resolve(storedPath));
+		} catch (IOException exception) {
+			log.warn("Failed to delete uploaded image. path={}", storedPath, exception);
+		}
 	}
 
 	private void validate(MultipartFile file) {

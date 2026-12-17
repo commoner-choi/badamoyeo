@@ -171,6 +171,10 @@ Implemented user APIs:
 - `GET /users/me/favorite-spots`
 - `DELETE /users/me`
 
+`DELETE /users/me` erases the account's personal data, posts, comments, likes, favorites, and uploaded image files.
+Post and comment rows stay with empty content because other users' comments and replies refer to them.
+An access token issued before withdrawal stays valid until it expires (30 minutes by default).
+
 `GET /users/me/favorite-spots` supports:
 
 - `page`
