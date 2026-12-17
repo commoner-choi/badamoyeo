@@ -35,7 +35,28 @@ flowchart LR
 - OpenAI Responses API (SSAFY GMS 경유, `RestClient`로 직접 호출)
 - Gradle
 
-## 실행 준비
+## Docker로 실행
+
+Docker만 있으면 API와 MySQL을 함께 띄울 수 있습니다. 테이블도 처음 실행할 때 자동으로 만들어집니다.
+
+```bash
+cp .env.example .env
+```
+
+`.env`의 `JWT_SECRET`에 `openssl rand -base64 48`로 만든 값을 넣은 뒤 실행합니다.
+
+```bash
+docker compose up -d --build
+```
+
+- 주소는 `http://localhost:8080`입니다. 포트가 겹치면 `.env`에 `API_PORT=18080`처럼 적습니다.
+- 장소와 예보는 `OPENAPI_MARINE_SERVICE_KEY`를 넣어야 수집됩니다. 없으면 목록이 비어 있습니다.
+- `docker compose down`은 데이터를 남기고, `docker compose down -v`는 DB와 업로드 이미지까지 지웁니다.
+- `docs/schema.sql`은 DB가 비어 있을 때만 적용됩니다. 스키마가 바뀌면 `down -v`로 새로 만들거나 변경 SQL을 직접 적용합니다.
+
+로컬 실행용 설정이라 DB 비밀번호가 `compose.yaml`에 적혀 있습니다. 운영 배포에는 그대로 쓰지 않습니다.
+
+## 직접 실행 준비
 
 MySQL 데이터베이스를 준비한 뒤 `docs/schema.sql`을 실행해 테이블을 생성합니다.
 
@@ -329,3 +350,5 @@ uploads/
 .env
 .env.*
 ```
+
+값을 비워 둔 `.env.example`만 예외로 올립니다.
