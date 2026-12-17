@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -32,6 +33,7 @@ public class MarineApiClient {
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
 
+	@Autowired
 	public MarineApiClient(ObjectMapper objectMapper) {
 		this(objectMapper, defaultRestClient());
 	}

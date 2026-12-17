@@ -54,6 +54,13 @@ DB_PASSWORD=ssafy
 
 필요한 값은 실행 환경에서 직접 설정합니다. 비밀값은 Git에 올리지 않습니다.
 
+`JWT_SECRET`은 필수이며 32바이트 이상이어야 합니다. 없거나 짧으면 서버가 시작되지 않습니다.
+아래 명령으로 만든 값을 저장해 두고 계속 사용하세요. 값이 바뀌면 이미 발급한 access token은 쓸 수 없습니다.
+
+```bash
+openssl rand -base64 48
+```
+
 ```bash
 DB_URL=...
 DB_USERNAME=...
