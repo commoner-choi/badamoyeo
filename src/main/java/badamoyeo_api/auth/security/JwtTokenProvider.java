@@ -27,6 +27,8 @@ public class JwtTokenProvider {
 	private static final Base64.Decoder BASE64_URL_DECODER = Base64.getUrlDecoder();
 	private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
 	};
+	/** HS256 은 해시 출력(256비트)보다 짧은 키를 쓰면 안 된다. RFC 7518 3.2 */
+	private static final int MIN_SECRET_BYTES = 32;
 
 	private final ObjectMapper objectMapper;
 	private final byte[] secret;
@@ -38,8 +40,17 @@ public class JwtTokenProvider {
 		@Value("${auth.jwt.access-token-minutes}") long accessTokenMinutes
 	) {
 		this.objectMapper = objectMapper;
-		this.secret = secret.getBytes(StandardCharsets.UTF_8);
+		this.secret = requireStrongSecret(secret);
 		this.accessTokenSeconds = accessTokenMinutes * 60;
+	}
+
+	/** 토큰의 role 을 그대로 권한으로 쓰므로, 비밀키를 추측할 수 있으면 누구나 관리자가 된다. 그래서 시작할 때 막는다. */
+	private static byte[] requireStrongSecret(String secret) {
+		if (secret.isBlank() || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+			throw new IllegalStateException(
+				"JWT_SECRET 환경변수에 %d바이트 이상의 비밀키를 설정하세요. 예: openssl rand -base64 48".formatted(MIN_SECRET_BYTES));
+		}
+		return secret.getBytes(StandardCharsets.UTF_8);
 	}
 
 	public String createAccessToken(UserAuthInfo user) {
