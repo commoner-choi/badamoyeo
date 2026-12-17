@@ -42,7 +42,7 @@ public class FileStorageService {
 
 	public List<String> storeImages(List<MultipartFile> files, String category) {
 		if (files == null || files.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "images are required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지를 선택해 주세요.");
 		}
 		return files.stream()
 			.map(file -> storeImage(file, category))
@@ -72,21 +72,21 @@ public class FileStorageService {
 
 	private void validate(MultipartFile file) {
 		if (file == null || file.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image file is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지를 선택해 주세요.");
 		}
 		if (file.getSize() > maxFileSizeBytes) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image file is too large");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지 용량이 너무 큽니다.");
 		}
 
 		String extension = extension(file.getOriginalFilename());
 		if (!ALLOWED_EXTENSIONS.contains(extension)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported image extension");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
 		}
 
 		String contentType = file.getContentType();
 		contentType = contentType == null ? null : contentType.toLowerCase();
 		if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported image content type");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jpg, png, gif, webp 이미지만 올릴 수 있습니다.");
 		}
 	}
 
@@ -99,11 +99,11 @@ public class FileStorageService {
 
 	private String extension(String originalFilename) {
 		if (originalFilename == null || !originalFilename.contains(".")) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image extension is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지 파일을 확인할 수 없습니다. jpg, png, gif, webp 파일을 올려 주세요.");
 		}
 		String extension = originalFilename.substring(originalFilename.lastIndexOf('.') + 1).toLowerCase();
 		if (extension.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "image extension is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미지 파일을 확인할 수 없습니다. jpg, png, gif, webp 파일을 올려 주세요.");
 		}
 		return extension;
 	}

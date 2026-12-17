@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.auth.service.AuthService;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.post.dto.PostListResponse;
 import badamoyeo_api.post.dto.PostListRow;
@@ -40,7 +41,7 @@ public class UserService {
 		requireUser(userId);
 		UserProfileResponse profile = userMapper.findProfile(userId);
 		if (profile == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
 		}
 		return profile;
 	}
@@ -97,7 +98,7 @@ public class UserService {
 	public UserProfileResponse updateProfileImage(Long userId, String profileImageUrl) {
 		requireUser(userId);
 		if (isBlank(profileImageUrl)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "profileImageUrl is required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "프로필 이미지를 선택해 주세요.");
 		}
 		userMapper.updateProfileImage(userId, profileImageUrl);
 		return findMe(userId);
@@ -108,16 +109,16 @@ public class UserService {
 		requireUser(userId);
 		UserSecurityInfo user = requireSecurityInfo(userId);
 		if (!"LOCAL".equals(user.provider())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "oauth user cannot change password");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 바꿀 수 없습니다.");
 		}
 		if (request == null || isBlank(request.newPassword()) || isBlank(request.newPasswordConfirm())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "newPassword and newPasswordConfirm are required");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요.");
 		}
 		if (!request.newPassword().equals(request.newPasswordConfirm())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "password confirmation does not match");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호가 서로 다릅니다.");
 		}
 		if (request.newPassword().length() < 8) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "password must be at least 8 characters");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 8자 이상이어야 합니다.");
 		}
 		userMapper.updatePassword(userId, passwordEncoder.encode(request.newPassword()));
 	}
@@ -128,10 +129,10 @@ public class UserService {
 		UserSecurityInfo user = requireSecurityInfo(userId);
 		if ("LOCAL".equals(user.provider())) {
 			if (request == null || isBlank(request.password())) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "password is required");
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호를 입력해 주세요.");
 			}
 			if (user.password() == null || !passwordEncoder.matches(request.password(), user.password())) {
-				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid password");
+				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "비밀번호가 일치하지 않습니다.");
 			}
 		}
 		userMapper.deleteUser(userId);
@@ -139,14 +140,14 @@ public class UserService {
 
 	private void requireUser(Long userId) {
 		if (userId == null) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authorization required");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
 		}
 	}
 
 	private UserSecurityInfo requireSecurityInfo(Long userId) {
 		UserSecurityInfo user = userMapper.findSecurityInfo(userId);
 		if (user == null || !"ACTIVE".equals(user.status())) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
 		}
 		return user;
 	}
@@ -162,11 +163,14 @@ public class UserService {
 			return;
 		}
 		if (request.nickname().isBlank()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nickname must not be blank");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "닉네임을 입력해 주세요.");
 		}
 		String nickname = request.nickname().trim();
+		if (nickname.length() > AuthService.MAX_NICKNAME_LENGTH) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "닉네임은 " + AuthService.MAX_NICKNAME_LENGTH + "자 이하여야 합니다.");
+		}
 		if (userMapper.existsNicknameOwnedByOtherUser(userId, nickname)) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "nickname already exists");
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
 		}
 	}
 

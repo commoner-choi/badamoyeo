@@ -74,7 +74,7 @@ public class SpotService {
 		LocalDate date = effectiveTargetDate(targetDate);
 		SpotDetailRow detail = spotMapper.findSpotDetail(spotId, date, userId);
 		if (detail == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "spot not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
 		}
 		List<SpotForecastRow> forecastRows = spotMapper.findSpotForecasts(List.of(spotId), date, null);
 		Map<Long, AiSpotAnalysisResponse> analysesByForecastId = analysisService.findFreshAnalysesByForecastIds(
@@ -160,7 +160,7 @@ public class SpotService {
 			return "index";
 		}
 		if (!List.of("index", "community", "nearby", "ai").contains(sort)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported sort: " + sort);
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 정렬입니다: " + sort);
 		}
 		return sort;
 	}
@@ -181,13 +181,13 @@ public class SpotService {
 
 	private void requireUser(Long userId) {
 		if (userId == null) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authorization required");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
 		}
 	}
 
 	private void requireActiveSpot(Long spotId) {
 		if (!spotMapper.existsActiveSpot(spotId)) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "spot not found");
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
 		}
 	}
 }

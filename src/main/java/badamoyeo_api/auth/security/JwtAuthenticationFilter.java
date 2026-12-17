@@ -47,7 +47,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 		} catch (ResponseStatusException exception) {
 			SecurityContextHolder.clearContext();
 			response.setStatus(exception.getStatusCode().value());
-			response.setContentType("application/json");
+			response.setContentType("application/json;charset=UTF-8");
 			objectMapper.writeValue(response.getWriter(), Map.of("message", exception.getReason()));
 			return;
 		}

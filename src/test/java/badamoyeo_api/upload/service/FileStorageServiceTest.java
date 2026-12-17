@@ -58,6 +58,6 @@ class FileStorageServiceTest {
 
 		assertThatThrownBy(() -> service.storeImage(file, "profiles"))
 			.isInstanceOf(ResponseStatusException.class)
-			.hasMessageContaining("image extension is required");
+			.hasMessageContaining("이미지 파일을 확인할 수 없습니다.");
 	}
 }
