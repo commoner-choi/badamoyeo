@@ -1,6 +1,7 @@
 package badamoyeo_api.spot.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -44,29 +45,29 @@ public class SpotService {
 		);
 	}
 
-	public PageResponse<SpotCardResponse> findSpots(String experience, String sort, LocalDate targetDate, String region,
+	public PageResponse<SpotCardResponse> findSpots(String experience, String sort, LocalDate targetDate, String timeSlot, String region,
 		String keyword, int page, int pageSize, Double userLat, Double userLng, Long userId) {
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
 		LocalDate date = effectiveTargetDate(targetDate);
-		SpotSearchCondition condition = condition(experience, sort, date, region, keyword, size, (currentPage - 1) * size, userLat, userLng, userId);
+		SpotSearchCondition condition = condition(experience, sort, date, timeSlot, region, keyword, size, (currentPage - 1) * size, userLat, userLng, userId);
 		List<SpotCardResponse> items = attachForecasts(spotMapper.findSpotCards(condition), date);
 		long totalCount = spotMapper.countSpotCards(condition);
 		return PageResponse.of(items, currentPage, size, totalCount);
 	}
 
-	public List<SpotCardResponse> findTopSpots(String experience, String sort, LocalDate targetDate, int limit,
+	public List<SpotCardResponse> findTopSpots(String experience, String sort, LocalDate targetDate, String timeSlot, int limit,
 		Double userLat, Double userLng, Long userId) {
 		int size = Math.min(Math.max(limit, 1), 100);
 		LocalDate date = effectiveTargetDate(targetDate);
 		return attachForecasts(
-			spotMapper.findSpotCards(condition(experience, sort, date, null, null, size, 0, userLat, userLng, userId)),
+			spotMapper.findSpotCards(condition(experience, sort, date, timeSlot, null, null, size, 0, userLat, userLng, userId)),
 			date
 		);
 	}
 
 	public long countSpots(String experience, LocalDate targetDate) {
-		return spotMapper.countSpotCards(condition(experience, "index", effectiveTargetDate(targetDate), null, null, 1, 0, null, null, null));
+		return spotMapper.countSpotCards(condition(experience, "index", effectiveTargetDate(targetDate), null, null, null, 1, 0, null, null, null));
 	}
 
 	public SpotDetailResponse findSpotDetail(Long spotId, LocalDate targetDate, Long userId) {
@@ -130,12 +131,13 @@ public class SpotService {
 		spotMapper.deleteFavorite(spotId, userId);
 	}
 
-	private SpotSearchCondition condition(String experience, String sort, LocalDate targetDate, String region,
+	private SpotSearchCondition condition(String experience, String sort, LocalDate targetDate, String timeSlot, String region,
 		String keyword, int limit, int offset, Double userLat, Double userLng, Long userId) {
 		return new SpotSearchCondition(
 			Experience.from(experience).apiValue(),
 			normalizeSort(sort),
 			targetDate,
+			ForecastTimeSlot.preferred(timeSlot, targetDate, LocalDateTime.now()),
 			normalizeRegion(region),
 			keyword,
 			userLat,

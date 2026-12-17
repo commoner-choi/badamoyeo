@@ -14,7 +14,7 @@
 				<if test="targetDate != null">
 					AND mf2.forecast_date = #{targetDate}
 				</if>
-				ORDER BY mf2.forecast_date DESC, mf2.time_slot ASC, mf2.id ASC
+				ORDER BY mf2.forecast_date DESC, ${timeSlotOrder} mf2.time_slot ASC, mf2.id ASC
 				LIMIT 1
 			)
 	</sql>
@@ -72,7 +72,10 @@
 			CASE WHEN #{sort} = 'ai' THEN ar.reason ELSE NULL END AS aiReason,
 			CAST(mf.metrics AS CHAR) AS metrics
 		FROM spots s
-		<include refid="latestForecastJoin" />
+		<!-- 고른 시간대를 먼저 쓴다. 하루 예보만 있는 장소도 빠지지 않게 거르지 않고 정렬만 한다. -->
+		<include refid="latestForecastJoin">
+			<property name="timeSlotOrder" value="mf2.time_slot = #{timeSlot} DESC," />
+		</include>
 		LEFT JOIN ai_spot_recommendations ar
 			ON ar.spot_id = s.id
 			AND ar.experience = s.experience
@@ -89,7 +92,7 @@
 			AND s.region = #{region}
 		</if>
 		<if test="keyword != null and keyword != ''">
-			AND s.name LIKE CONCAT('%', #{keyword}, '%')
+			AND (s.name LIKE CONCAT('%', #{keyword}, '%') OR s.region LIKE CONCAT('%', #{keyword}, '%'))
 		</if>
 		<choose>
 			<when test="sort == 'ai'">
@@ -99,7 +102,10 @@
 				ORDER BY s.post_count DESC, s.name ASC
 			</when>
 			<when test="sort == 'nearby' and userLat != null and userLng != null">
-				ORDER BY POW(s.lat - #{userLat}, 2) + POW(s.lng - #{userLng}, 2), s.name ASC
+				<!-- 경도 1도의 길이는 위도의 코사인만큼 짧다. 보정하지 않으면 동서로 가까운 곳이 뒤로 밀린다. -->
+				ORDER BY
+					POW(s.lat - #{userLat}, 2) + POW((s.lng - #{userLng}) * COS(RADIANS(#{userLat})), 2),
+					s.name ASC
 			</when>
 			<otherwise>
 				ORDER BY
@@ -132,7 +138,7 @@
 			AND s.region = #{region}
 		</if>
 		<if test="keyword != null and keyword != ''">
-			AND s.name LIKE CONCAT('%', #{keyword}, '%')
+			AND (s.name LIKE CONCAT('%', #{keyword}, '%') OR s.region LIKE CONCAT('%', #{keyword}, '%'))
 		</if>
 	</select>
 
@@ -152,7 +158,9 @@
 			CASE WHEN fs.id IS NULL THEN FALSE ELSE TRUE END AS favorite,
 			CAST(mf.metrics AS CHAR) AS metrics
 		FROM spots s
-		<include refid="latestForecastJoin" />
+		<include refid="latestForecastJoin">
+			<property name="timeSlotOrder" value="" />
+		</include>
 		LEFT JOIN favorite_spots fs
 			ON fs.spot_id = s.id
 			AND fs.user_id = #{userId}

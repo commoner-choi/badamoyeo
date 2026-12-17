@@ -119,6 +119,11 @@ Sort values:
 - `community`
 - `nearby`
 
+`GET /dashboard` and `GET /spots` accept an optional `timeSlot` (`오전`, `오후`, `일`) that decides which forecast ranks the spots.
+If it is omitted, today uses the current half of the day. Spots without that slot are still listed.
+
+`keyword` matches both the spot name and the region.
+
 ## Community APIs
 
 Implemented post APIs:
