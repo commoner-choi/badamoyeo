@@ -113,8 +113,13 @@
 			AND spot_id = #{spotId}
 	</select>
 
+	<!--
+		STRAIGHT_JOIN: posts 를 정렬 인덱스 순서로 읽다가 LIMIT 만큼 찾으면 멈추게 한다.
+		힌트가 없으면 MySQL 은 통계가 없는 s.active = 1 이 장소의 10%만 통과한다고 추정해 spots 부터 읽고,
+		모든 게시글을 조인한 뒤 정렬한다. 측정값은 docs/perf/post-list-query.md 에 있다.
+	-->
 	<select id="findPosts" resultType="badamoyeo_api.post.dto.PostListRow">
-		SELECT
+		SELECT STRAIGHT_JOIN
 			p.id AS postId,
 			s.id AS spotId,
 			s.name AS spotName,
