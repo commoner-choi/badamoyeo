@@ -1,14 +1,12 @@
 package badamoyeo_api.auth.controller;
 
 import java.net.URI;
-import java.time.Duration;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,8 +39,7 @@ public class AuthController {
 	private final KakaoOAuthClient kakaoOAuthClient;
 	private final NaverOAuthClient naverOAuthClient;
 	private final String oauthSuccessRedirectUri;
-	private final long refreshTokenDays;
-	private final boolean refreshTokenCookieSecure;
+	private final RefreshTokenCookies refreshTokenCookies;
 
 	public AuthController(
 		AuthService authService,
@@ -50,16 +47,14 @@ public class AuthController {
 		KakaoOAuthClient kakaoOAuthClient,
 		NaverOAuthClient naverOAuthClient,
 		@Value("${auth.oauth.success-redirect-uri:http://localhost:5173/oauth/callback}") String oauthSuccessRedirectUri,
-		@Value("${auth.jwt.refresh-token-days}") long refreshTokenDays,
-		@Value("${auth.refresh-token-cookie.secure:false}") boolean refreshTokenCookieSecure
+		RefreshTokenCookies refreshTokenCookies
 	) {
 		this.authService = authService;
 		this.googleOAuthClient = googleOAuthClient;
 		this.kakaoOAuthClient = kakaoOAuthClient;
 		this.naverOAuthClient = naverOAuthClient;
 		this.oauthSuccessRedirectUri = oauthSuccessRedirectUri;
-		this.refreshTokenDays = refreshTokenDays;
-		this.refreshTokenCookieSecure = refreshTokenCookieSecure;
+		this.refreshTokenCookies = refreshTokenCookies;
 	}
 
 	@PostMapping("/auth/signup")
@@ -90,7 +85,7 @@ public class AuthController {
 	) {
 		authService.logout(resolveRefreshToken(request, refreshTokenCookie));
 		return ResponseEntity.noContent()
-			.header(HttpHeaders.SET_COOKIE, expiredRefreshTokenCookie().toString())
+			.header(HttpHeaders.SET_COOKIE, refreshTokenCookies.expire().toString())
 			.build();
 	}
 
@@ -152,7 +147,7 @@ public class AuthController {
 			.toUri();
 		return ResponseEntity.status(HttpStatus.FOUND)
 			.location(location)
-			.header(HttpHeaders.SET_COOKIE, refreshTokenCookie(response.refreshToken()).toString())
+			.header(HttpHeaders.SET_COOKIE, refreshTokenCookies.issue(response.refreshToken()).toString())
 			.build();
 	}
 
@@ -170,7 +165,7 @@ public class AuthController {
 
 	private ResponseEntity<AccessTokenResponse> tokenResponseWithRefreshCookie(AuthResponse response) {
 		return ResponseEntity.ok()
-			.header(HttpHeaders.SET_COOKIE, refreshTokenCookie(response.refreshToken()).toString())
+			.header(HttpHeaders.SET_COOKIE, refreshTokenCookies.issue(response.refreshToken()).toString())
 			.body(new AccessTokenResponse(response.accessToken(), response.user()));
 	}
 
@@ -186,25 +181,5 @@ public class AuthController {
 			return request.refreshToken();
 		}
 		return refreshTokenCookie;
-	}
-
-	private ResponseCookie refreshTokenCookie(String refreshToken) {
-		return ResponseCookie.from("refreshToken", refreshToken)
-			.httpOnly(true)
-			.secure(refreshTokenCookieSecure)
-			.sameSite("Lax")
-			.path("/auth")
-			.maxAge(Duration.ofDays(refreshTokenDays))
-			.build();
-	}
-
-	private ResponseCookie expiredRefreshTokenCookie() {
-		return ResponseCookie.from("refreshToken", "")
-			.httpOnly(true)
-			.secure(refreshTokenCookieSecure)
-			.sameSite("Lax")
-			.path("/auth")
-			.maxAge(Duration.ZERO)
-			.build();
 	}
 }
