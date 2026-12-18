@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,6 +27,7 @@ import badamoyeo_api.auth.service.NaverOAuthClient;
 /** 콜백은 브라우저가 직접 여는 주소다. 실패를 JSON 으로 답하면 사용자는 앱으로 돌아갈 방법이 없다. */
 @WebMvcTest(value = AuthController.class, properties = "auth.oauth.success-redirect-uri=http://app.test/oauth/callback")
 @AutoConfigureMockMvc(addFilters = false)
+@Import(RefreshTokenCookies.class)
 class OAuthCallbackTest {
 	@Autowired
 	private MockMvc mockMvc;
