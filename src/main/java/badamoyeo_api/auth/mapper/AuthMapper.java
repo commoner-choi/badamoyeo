@@ -31,4 +31,6 @@ public interface AuthMapper {
 	RefreshTokenRecord findRefreshToken(@Param("token") String token);
 
 	void revokeRefreshToken(@Param("token") String token);
+
+	void revokeRefreshTokensOf(@Param("userId") Long userId);
 }
