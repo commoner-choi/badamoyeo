@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.service.AuthService;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.post.dto.PostListResponse;
@@ -31,13 +32,15 @@ public class UserService {
 	private final PasswordEncoder passwordEncoder;
 	private final SpotService spotService;
 	private final WithdrawalService withdrawalService;
+	private final AuthService authService;
 
 	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
-		WithdrawalService withdrawalService) {
+		WithdrawalService withdrawalService, AuthService authService) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
 		this.withdrawalService = withdrawalService;
+		this.authService = authService;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -107,14 +110,22 @@ public class UserService {
 		return findMe(userId);
 	}
 
+	/**
+	 * 로그인된 기기만 손에 넣은 사람이 비밀번호를 바꿔 계정을 가져가지 못하게 현재 비밀번호를 확인한다.
+	 * 바꾼 뒤에는 다른 기기의 로그인을 끊는다. 이 요청에는 경로가 /auth 인 쿠키가 오지 않아
+	 * 지금 기기의 리프레시 토큰을 골라 남길 수 없으므로, 모두 끊고 지금 기기에 새로 준다.
+	 */
 	@Transactional
-	public void changePassword(Long userId, UserPasswordChangeRequest request) {
+	public AuthResponse changePassword(Long userId, UserPasswordChangeRequest request) {
 		requireUser(userId);
 		UserSecurityInfo user = requireSecurityInfo(userId);
 		if (!"LOCAL".equals(user.provider())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 바꿀 수 없습니다.");
 		}
-		if (request == null || isBlank(request.newPassword()) || isBlank(request.newPasswordConfirm())) {
+		if (request == null || isBlank(request.currentPassword())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호를 입력해 주세요.");
+		}
+		if (isBlank(request.newPassword()) || isBlank(request.newPasswordConfirm())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요.");
 		}
 		if (!request.newPassword().equals(request.newPasswordConfirm())) {
@@ -123,7 +134,12 @@ public class UserService {
 		if (request.newPassword().length() < 8) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 8자 이상이어야 합니다.");
 		}
+		// 401 을 받으면 화면은 토큰이 만료된 줄 알고 토큰을 갱신한 뒤 다시 보낸다. 비밀번호가 틀린 것은 400 으로 구분한다.
+		if (user.password() == null || !passwordEncoder.matches(request.currentPassword(), user.password())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다.");
+		}
 		userMapper.updatePassword(userId, passwordEncoder.encode(request.newPassword()));
+		return authService.revokeAllAndIssueTokens(userId);
 	}
 
 	@Transactional

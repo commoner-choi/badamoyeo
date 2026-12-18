@@ -134,4 +134,11 @@
 		SET revoked = 1
 		WHERE token = #{token}
 	</update>
+
+	<update id="revokeRefreshTokensOf">
+		UPDATE refresh_tokens
+		SET revoked = 1
+		WHERE user_id = #{userId}
+			AND revoked = 0
+	</update>
 </mapper>
