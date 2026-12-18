@@ -173,6 +173,10 @@ Implemented user APIs:
 
 `DELETE /users/me` erases the account's personal data, posts, comments, likes, favorites, and uploaded image files.
 Post and comment rows stay with empty content because other users' comments and replies refer to them.
+
+`PATCH /users/me/password` requires `currentPassword`, so someone holding an unlocked device cannot take over the account.
+It revokes every refresh token of the user and returns a new access token and refresh token cookie to the device that made the change.
+Other devices must log in again once their access token expires (30 minutes by default).
 An access token issued before withdrawal stays valid until it expires (30 minutes by default).
 
 `GET /users/me/favorite-spots` supports:

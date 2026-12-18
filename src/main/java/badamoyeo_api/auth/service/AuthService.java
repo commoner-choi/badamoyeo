@@ -123,6 +123,13 @@ public class AuthService {
 		authMapper.revokeRefreshToken(refreshToken);
 	}
 
+	/** 이 사용자의 모든 기기에서 로그인을 끊고, 요청한 기기에만 새 토큰을 준다. */
+	@Transactional
+	public AuthResponse revokeAllAndIssueTokens(Long userId) {
+		authMapper.revokeRefreshTokensOf(userId);
+		return issueTokens(authMapper.findById(userId));
+	}
+
 	@Transactional
 	public AuthResponse oauthLogin(OAuthUserInfo oauthUser) {
 		if (oauthUser == null || isBlank(oauthUser.provider()) || isBlank(oauthUser.providerId())
