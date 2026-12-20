@@ -4,6 +4,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -22,6 +25,11 @@ import badamoyeo_api.ai.analysis.mapper.AiSpotAnalysisMapper;
 public class AiSpotAnalysisService {
 	private final AiSpotAnalysisMapper analysisMapper;
 	private final AiSpotAnalysisGenerator analysisGenerator;
+	/**
+	 * 지금 AI 가 만들고 있는 분석(예보 id 와 예보 갱신 시각별). 같은 예보를 동시에 열면 뒤 요청은 AI 를 다시 부르지 않고
+	 * 앞 요청의 결과를 기다린다(single-flight). 서버 한 대 안에서만 막으며, 여러 대면 대수만큼 부를 수 있다.
+	 */
+	private final ConcurrentHashMap<String, CompletableFuture<AiSpotAnalysisResponse>> inFlight = new ConcurrentHashMap<>();
 
 	public AiSpotAnalysisService(
 		AiSpotAnalysisMapper analysisMapper,
@@ -58,10 +66,47 @@ public class AiSpotAnalysisService {
 
 	private AiSpotAnalysisResponse findOrCreate(AiSpotAnalysisSource source) {
 		AiSpotAnalysisRow cached = analysisMapper.findAnalysis(source.forecastId());
-		if (cached != null && source.forecastUpdatedAt().equals(cached.sourceForecastUpdatedAt())) {
+		if (isFresh(cached, source)) {
 			return toResponse(cached);
 		}
 
+		String key = source.forecastId() + "@" + source.forecastUpdatedAt();
+		CompletableFuture<AiSpotAnalysisResponse> mine = new CompletableFuture<>();
+		CompletableFuture<AiSpotAnalysisResponse> running = inFlight.putIfAbsent(key, mine);
+		if (running != null) {
+			return await(running);
+		}
+		try {
+			// 캐시를 본 뒤 앞 요청이 막 끝냈을 수 있다. 자리를 잡은 뒤 한 번 더 본다.
+			AiSpotAnalysisRow saved = analysisMapper.findAnalysis(source.forecastId());
+			AiSpotAnalysisResponse created = isFresh(saved, source) ? toResponse(saved) : generateAndSave(source);
+			mine.complete(created);
+			return created;
+		} catch (RuntimeException exception) {
+			// 기다리던 요청도 같은 오류를 받는다. 실패는 남겨 두지 않아 다음 요청은 다시 AI 를 부른다.
+			mine.completeExceptionally(exception);
+			throw exception;
+		} finally {
+			inFlight.remove(key, mine);
+		}
+	}
+
+	private static boolean isFresh(AiSpotAnalysisRow row, AiSpotAnalysisSource source) {
+		return row != null && source.forecastUpdatedAt().equals(row.sourceForecastUpdatedAt());
+	}
+
+	private static AiSpotAnalysisResponse await(CompletableFuture<AiSpotAnalysisResponse> running) {
+		try {
+			return running.join();
+		} catch (CompletionException exception) {
+			if (exception.getCause() instanceof RuntimeException cause) {
+				throw cause;
+			}
+			throw exception;
+		}
+	}
+
+	private AiSpotAnalysisResponse generateAndSave(AiSpotAnalysisSource source) {
 		AiSpotAnalysisContent generated = validate(analysisGenerator.generate(source));
 		LocalDateTime generatedAt = LocalDateTime.now();
 		analysisMapper.upsertAnalysis(new AiSpotAnalysisSaveRequest(
