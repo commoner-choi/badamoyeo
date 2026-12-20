@@ -47,9 +47,10 @@ public class UserController {
 	public PageResponse<PostListResponse> myPosts(
 		@AuthenticationPrincipal AuthUser authUser,
 		@RequestParam(defaultValue = "1") int page,
-		@RequestParam(defaultValue = "20") int pageSize
+		@RequestParam(defaultValue = "20") int pageSize,
+		@RequestParam(required = false) String cursor
 	) {
-		return userService.findMyPosts(authUser.userId(), page, pageSize);
+		return userService.findMyPosts(authUser.userId(), page, pageSize, cursor);
 	}
 
 	@GetMapping("/users/me/favorite-spots")

@@ -352,6 +352,10 @@ POST /admin/ingest/marine-forecasts
 사진은 그 페이지 글들의 id로 한 번에 읽습니다(`PostListAssembler`, `WHERE post_id IN (...)`). 그래서 목록 한 페이지는 쿼리 3개(글, 개수, 사진)로 끝납니다.
 미리보기가 필요한 화면을 위해 `contentPreview`와 `thumbnailUrl`도 그대로 둡니다.
 
+장소별 글 목록과 내 글 목록은 응답의 `nextCursor`를 다음 요청의 `cursor`로 보내면 이어서 받습니다(`cursor`가 있으면 `page`는 무시).
+쪽 번호로 이어 받으면 그 사이 새 글이 올라올 때 받은 글이 또 오고, 글이 지워지면 한 글을 건너뛰며, 뒤로 갈수록 느려지기 때문입니다.
+측정과 실행 계획은 `docs/perf/post-list-query.md`의 "이어 받기"에 있습니다.
+
 ## 업로드 파일 정리
 
 `/uploads`는 로그인 없이 열리므로 쓰이지 않는 사진을 남기지 않습니다.

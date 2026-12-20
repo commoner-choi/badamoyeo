@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.post.dto.PostListRow;
+import badamoyeo_api.common.ListCursor;
 import badamoyeo_api.upload.service.FileStorageService;
 import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.common.ImageUrls;
@@ -70,14 +72,14 @@ public class UserService {
 		return profile;
 	}
 
-	public PageResponse<PostListResponse> findMyPosts(Long userId, int page, int pageSize) {
+	public PageResponse<PostListResponse> findMyPosts(Long userId, int page, int pageSize, String cursor) {
 		requireUser(userId);
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = postListAssembler.assemble(
-			userMapper.findMyPosts(userId, size, PageResponse.offset(currentPage, size)));
-		long totalCount = userMapper.countMyPosts(userId);
-		return PageResponse.of(items, currentPage, size, totalCount);
+		ListCursor after = ListCursor.decode(cursor);
+		int offset = after == null ? PageResponse.offset(currentPage, size) : 0;
+		List<PostListRow> rows = userMapper.findMyPosts(userId, after, size + 1, offset);
+		return postListAssembler.page(rows, currentPage, size, userMapper.countMyPosts(userId));
 	}
 
 	public PageResponse<SpotCardResponse> findMyFavoriteSpots(

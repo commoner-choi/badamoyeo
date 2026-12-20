@@ -44,9 +44,10 @@ public class PostController {
 		@PathVariable Long spotId,
 		@RequestParam(defaultValue = "1") int page,
 		@RequestParam(defaultValue = "20") int pageSize,
+		@RequestParam(required = false) String cursor,
 		@AuthenticationPrincipal AuthUser authUser
 	) {
-		return postService.findSpotPosts(spotId, page, pageSize, userId(authUser));
+		return postService.findSpotPosts(spotId, page, pageSize, cursor, userId(authUser));
 	}
 
 	@PostMapping("/spots/{spotId}/posts")

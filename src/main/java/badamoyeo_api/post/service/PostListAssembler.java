@@ -6,6 +6,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
+import badamoyeo_api.common.PageResponse;
+import badamoyeo_api.common.ListCursor;
 import badamoyeo_api.post.dto.PostImageOfPostRow;
 import badamoyeo_api.post.dto.PostListResponse;
 import badamoyeo_api.post.dto.PostListRow;
@@ -36,6 +38,21 @@ public class PostListAssembler {
 		return rows.stream()
 			.map(row -> toResponse(row, imagesByPost.getOrDefault(row.postId(), List.of())))
 			.toList();
+	}
+
+	/**
+	 * 최신순 목록 한 쪽. rows 는 size 보다 하나 더 읽어 온 것이다. 하나가 더 있으면 다음이 있고,
+	 * 이 쪽의 마지막 글이 다음을 이어 받을 위치가 된다.
+	 */
+	public PageResponse<PostListResponse> page(List<PostListRow> rows, int page, int size, long totalCount) {
+		boolean hasNext = rows.size() > size;
+		List<PostListRow> shown = hasNext ? rows.subList(0, size) : rows;
+		ListCursor next = null;
+		if (hasNext) {
+			PostListRow last = shown.get(shown.size() - 1);
+			next = new ListCursor(last.createdAt(), last.postId());
+		}
+		return PageResponse.of(assemble(shown), page, size, totalCount, next);
 	}
 
 	private PostListResponse toResponse(PostListRow post, List<String> imageUrls) {

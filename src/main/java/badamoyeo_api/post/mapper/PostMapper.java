@@ -5,6 +5,7 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import badamoyeo_api.common.ListCursor;
 import badamoyeo_api.post.dto.PostImageRow;
 import badamoyeo_api.post.dto.PostInsertCommand;
 import badamoyeo_api.post.dto.PostImageOfPostRow;
@@ -30,8 +31,9 @@ public interface PostMapper {
 
 	void deletePostImages(@Param("postId") Long postId);
 
+	/** after 가 있으면 그보다 오래된 글만 준다(offset 은 0). */
 	List<PostListRow> findSpotPosts(@Param("spotId") Long spotId, @Param("userId") Long userId,
-		@Param("limit") int limit, @Param("offset") int offset);
+		@Param("after") ListCursor after, @Param("limit") int limit, @Param("offset") int offset);
 
 	long countSpotPosts(@Param("spotId") Long spotId);
 
