@@ -11,7 +11,8 @@ class GmsResponsesClientTest {
 	private final GmsResponsesClient client = new GmsResponsesClient(
 		new ObjectMapper(),
 		"http://localhost/unused",
-		"unused"
+		"unused",
+		60
 	);
 
 	@Test

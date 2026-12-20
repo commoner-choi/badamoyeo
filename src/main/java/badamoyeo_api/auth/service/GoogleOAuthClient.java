@@ -1,5 +1,7 @@
 package badamoyeo_api.auth.service;
 
+import java.time.Duration;
+
 import java.net.URI;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -16,9 +18,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import badamoyeo_api.auth.dto.OAuthUserInfo;
+import badamoyeo_api.common.http.TimeoutRestClients;
 
 @Component
 public class GoogleOAuthClient {
+	/** 로그인 화면에서 기다리는 요청이다. 제공자가 답하지 않으면 실패로 앱에 돌려보낸다. */
+	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+	private static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
 	private static final String PROVIDER = "GOOGLE";
 	private static final String AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 	private static final String TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -36,7 +42,7 @@ public class GoogleOAuthClient {
 		@Value("${auth.oauth.google.client-secret:}") String clientSecret,
 		@Value("${auth.oauth.google.redirect-uri:}") String redirectUri
 	) {
-		this.restClient = RestClient.create();
+		this.restClient = TimeoutRestClients.builder(CONNECT_TIMEOUT, READ_TIMEOUT).build();
 		this.objectMapper = objectMapper;
 		this.clientId = clientId;
 		this.clientSecret = clientSecret;

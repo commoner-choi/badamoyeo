@@ -1,7 +1,6 @@
 package badamoyeo_api.ingestion.fetch;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,7 +8,6 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -17,6 +15,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import badamoyeo_api.common.http.TimeoutRestClients;
 
 /**
  * 공공 API 한 번 호출 + 응답 해석. 모든 실패를 {@link MarineFetchException} 으로 분류해서 올린다.
@@ -44,10 +44,7 @@ public class MarineApiClient {
 	}
 
 	private static RestClient defaultRestClient() {
-		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-			HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
-		factory.setReadTimeout(READ_TIMEOUT);
-		return RestClient.builder().requestFactory(factory).build();
+		return TimeoutRestClients.builder(CONNECT_TIMEOUT, READ_TIMEOUT).build();
 	}
 
 	public FetchPage fetch(URI uri) {

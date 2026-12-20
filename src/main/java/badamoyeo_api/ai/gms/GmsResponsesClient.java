@@ -1,5 +1,7 @@
 package badamoyeo_api.ai.gms;
 
+import java.time.Duration;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +22,8 @@ import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import badamoyeo_api.common.http.TimeoutRestClients;
+
 @Component
 public class GmsResponsesClient {
 	private static final Logger log = LoggerFactory.getLogger(GmsResponsesClient.class);
@@ -32,9 +36,13 @@ public class GmsResponsesClient {
 		ObjectMapper objectMapper,
 		@Value("${app.ai.gms.responses-url:https://gms.ssafy.io/gmsapi/api.openai.com/v1/responses}")
 		String responsesUrl,
-		@Value("${app.ai.gms.api-key:}") String apiKey
+		@Value("${app.ai.gms.api-key:}") String apiKey,
+		@Value("${app.ai.gms.read-timeout-seconds:60}") long readTimeoutSeconds
 	) {
-		this.restClient = RestClient.builder().baseUrl(responsesUrl).build();
+		// 답이 없으면 챗봇 요청 스레드가 끝없이 묶이고, 그런 요청이 쌓이면 다른 API 도 멈춘다.
+		this.restClient = TimeoutRestClients.builder(Duration.ofSeconds(5), Duration.ofSeconds(readTimeoutSeconds))
+			.baseUrl(responsesUrl)
+			.build();
 		this.objectMapper = objectMapper;
 		this.apiKey = apiKey;
 	}
