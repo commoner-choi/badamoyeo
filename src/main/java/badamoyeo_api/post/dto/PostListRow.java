@@ -9,6 +9,7 @@ public record PostListRow(
 	String region,
 	String title,
 	String contentPreview,
+	String content,
 	String thumbnailUrl,
 	Long writerId,
 	String writerNickname,

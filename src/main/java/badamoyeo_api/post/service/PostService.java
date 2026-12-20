@@ -16,7 +16,6 @@ import badamoyeo_api.post.dto.PostCreateResponse;
 import badamoyeo_api.post.dto.PostDetailResponse;
 import badamoyeo_api.post.dto.PostImageRow;
 import badamoyeo_api.post.dto.PostInsertCommand;
-import badamoyeo_api.post.dto.PostListRow;
 import badamoyeo_api.post.dto.PostListResponse;
 import badamoyeo_api.post.dto.PostRow;
 import badamoyeo_api.post.dto.PostUpdateRequest;
@@ -29,25 +28,26 @@ public class PostService {
 
 	private final PostMapper postMapper;
 	private final UnusedImageCleaner unusedImageCleaner;
+	private final PostListAssembler postListAssembler;
 	private final int maxImageCount;
 
 	public PostService(
 		PostMapper postMapper,
 		UnusedImageCleaner unusedImageCleaner,
+		PostListAssembler postListAssembler,
 		@Value("${app.post.max-image-count:5}") int maxImageCount
 	) {
 		this.postMapper = postMapper;
 		this.unusedImageCleaner = unusedImageCleaner;
+		this.postListAssembler = postListAssembler;
 		this.maxImageCount = maxImageCount;
 	}
 
 	public PageResponse<PostListResponse> findSpotPosts(Long spotId, int page, int pageSize, Long userId) {
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = postMapper.findSpotPosts(spotId, userId, size, PageResponse.offset(currentPage, size))
-			.stream()
-			.map(this::toListResponse)
-			.toList();
+		List<PostListResponse> items = postListAssembler.assemble(
+			postMapper.findSpotPosts(spotId, userId, size, PageResponse.offset(currentPage, size)));
 		long totalCount = postMapper.countSpotPosts(spotId);
 		return PageResponse.of(items, currentPage, size, totalCount);
 	}
@@ -56,10 +56,8 @@ public class PostService {
 		String normalizedSort = normalizeSort(sort);
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = postMapper.findPosts(normalizedSort, userId, size, PageResponse.offset(currentPage, size))
-			.stream()
-			.map(this::toListResponse)
-			.toList();
+		List<PostListResponse> items = postListAssembler.assemble(
+			postMapper.findPosts(normalizedSort, userId, size, PageResponse.offset(currentPage, size)));
 		long totalCount = postMapper.countPosts();
 		return PageResponse.of(items, currentPage, size, totalCount);
 	}
@@ -154,22 +152,6 @@ public class PostService {
 		);
 	}
 
-	private PostListResponse toListResponse(PostListRow post) {
-		return new PostListResponse(
-			post.postId(),
-			post.spotId(),
-			post.spotName(),
-			post.region(),
-			post.title(),
-			post.contentPreview(),
-			post.thumbnailUrl(),
-			new PostWriterResponse(post.writerId(), post.writerNickname(), post.writerProfileImageUrl()),
-			post.createdAt(),
-			post.commentCount(),
-			post.likeCount(),
-			post.liked()
-		);
-	}
 
 	private String normalizeSort(String sort) {
 		if (sort == null || sort.isBlank()) {

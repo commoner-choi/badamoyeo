@@ -328,6 +328,13 @@ openapi.marine.ingestion.run-on-startup=true
 POST /admin/ingest/marine-forecasts
 ```
 
+## 게시글 목록 응답
+
+장소 화면은 글을 펼친 피드로 보여 주므로, 목록 응답에 본문 전체(`content`)와 사진 전부(`imageUrls`)를 담습니다.
+전에는 목록에 앞 120자와 첫 사진만 있어 화면이 글마다 상세를 다시 불렀습니다(글 50개면 요청 51개).
+사진은 그 페이지 글들의 id로 한 번에 읽습니다(`PostListAssembler`, `WHERE post_id IN (...)`). 그래서 목록 한 페이지는 쿼리 3개(글, 개수, 사진)로 끝납니다.
+미리보기가 필요한 화면을 위해 `contentPreview`와 `thumbnailUrl`도 그대로 둡니다.
+
 ## 업로드 파일 정리
 
 `/uploads`는 로그인 없이 열리므로 쓰이지 않는 사진을 남기지 않습니다.

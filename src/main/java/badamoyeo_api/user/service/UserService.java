@@ -17,8 +17,7 @@ import badamoyeo_api.auth.service.AuthService;
 import badamoyeo_api.auth.service.PasswordVerifier;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.post.dto.PostListResponse;
-import badamoyeo_api.post.dto.PostListRow;
-import badamoyeo_api.post.dto.PostWriterResponse;
+import badamoyeo_api.post.service.PostListAssembler;
 import badamoyeo_api.spot.dto.SpotCardResponse;
 import badamoyeo_api.spot.dto.SpotCardRow;
 import badamoyeo_api.spot.dto.ForecastTimeSlot;
@@ -39,10 +38,11 @@ public class UserService {
 	private final AuthService authService;
 	private final PasswordVerifier passwordVerifier;
 	private final UnusedImageCleaner unusedImageCleaner;
+	private final PostListAssembler postListAssembler;
 
 	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
 		WithdrawalService withdrawalService, AuthService authService, PasswordVerifier passwordVerifier,
-		UnusedImageCleaner unusedImageCleaner) {
+		UnusedImageCleaner unusedImageCleaner, PostListAssembler postListAssembler) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
@@ -50,6 +50,7 @@ public class UserService {
 		this.authService = authService;
 		this.passwordVerifier = passwordVerifier;
 		this.unusedImageCleaner = unusedImageCleaner;
+		this.postListAssembler = postListAssembler;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -65,10 +66,8 @@ public class UserService {
 		requireUser(userId);
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = userMapper.findMyPosts(userId, size, PageResponse.offset(currentPage, size))
-			.stream()
-			.map(this::toPostListResponse)
-			.toList();
+		List<PostListResponse> items = postListAssembler.assemble(
+			userMapper.findMyPosts(userId, size, PageResponse.offset(currentPage, size)));
 		long totalCount = userMapper.countMyPosts(userId);
 		return PageResponse.of(items, currentPage, size, totalCount);
 	}
@@ -229,20 +228,4 @@ public class UserService {
 		return targetDate == null ? LocalDate.now() : targetDate;
 	}
 
-	private PostListResponse toPostListResponse(PostListRow post) {
-		return new PostListResponse(
-			post.postId(),
-			post.spotId(),
-			post.spotName(),
-			post.region(),
-			post.title(),
-			post.contentPreview(),
-			post.thumbnailUrl(),
-			new PostWriterResponse(post.writerId(), post.writerNickname(), post.writerProfileImageUrl()),
-			post.createdAt(),
-			post.commentCount(),
-			post.likeCount(),
-			post.liked()
-		);
-	}
 }
