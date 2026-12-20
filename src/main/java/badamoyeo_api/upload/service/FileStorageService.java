@@ -89,6 +89,19 @@ public class FileStorageService {
 		return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
 	}
 
+	/**
+	 * 이 서버가 category 로 저장한 사진이면 저장할 때 돌려준 주소(한 가지 모양)를 돌려준다.
+	 * 화면이 절대 주소로 보내도 같은 사진은 같은 주소로 저장되고, 다른 사이트 주소나 다른 분류의 사진은 비어 있다.
+	 */
+	public Optional<String> ownUploadUrl(String imageUrl, String category) {
+		if (imageUrl == null) {
+			return Optional.empty();
+		}
+		return storedPath(imageUrl.trim())
+			.filter(path -> path.startsWith(category + "/"))
+			.map(path -> publicUrlPrefix + "/" + path);
+	}
+
 	/** 업로드 폴더의 파일 중 마지막으로 바뀐 때가 before 보다 이른 것의 저장 경로(분류/파일명)다. */
 	public List<String> storedPathsOlderThan(Instant before) {
 		if (!Files.isDirectory(uploadDirectory)) {

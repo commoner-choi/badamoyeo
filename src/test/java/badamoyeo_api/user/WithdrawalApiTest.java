@@ -63,7 +63,7 @@ class WithdrawalApiTest extends ApiIntegrationTest {
 	void 탈퇴하면_개인정보와_쓴_내용이_DB에도_남지_않는다() throws Exception {
 		String leaver = signup("탈퇴자");
 		long spotId = createSpot("인구해변", "강원", 37.969, 128.761);
-		long postId = createPost(spotId, leaver, "비밀 제목", List.of("/uploads/posts/a.png"));
+		long postId = createPost(spotId, leaver, "비밀 제목", List.of("/uploads/posts/00000000-0000-0000-0000-00000000000a.png"));
 		postJson("/posts/" + postId + "/comments", leaver, Map.of("content", "비밀 댓글"));
 		postJson("/spots/" + spotId + "/favorite", leaver, Map.of());
 

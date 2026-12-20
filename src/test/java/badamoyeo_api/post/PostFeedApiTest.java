@@ -27,40 +27,40 @@ class PostFeedApiTest extends ApiIntegrationTest {
 	void 장소_글_목록에_본문_전체와_사진_전부를_순서대로_담는다() throws Exception {
 		String user = signup("서퍼");
 		long spotId = createSpot("인구해변", "강원", 37.969, 128.761);
-		write(spotId, user, "사진 세 장", List.of("/uploads/posts/a.jpg", "/uploads/posts/b.jpg", "/uploads/posts/c.jpg"));
+		write(spotId, user, "사진 세 장", List.of("/uploads/posts/00000000-0000-0000-0000-00000000000a.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000b.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000c.jpg"));
 
 		JsonNode post = items("/spots/" + spotId + "/posts", user).get(0);
 
 		assertThat(post.get("content").asText()).isEqualTo(LONG_CONTENT);
-		assertThat(texts(post.get("imageUrls"))).containsExactly("/uploads/posts/a.jpg", "/uploads/posts/b.jpg", "/uploads/posts/c.jpg");
+		assertThat(texts(post.get("imageUrls"))).containsExactly("/uploads/posts/00000000-0000-0000-0000-00000000000a.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000b.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000c.jpg");
 	}
 
 	@Test
 	void 여러_글의_사진이_서로_섞이지_않는다() throws Exception {
 		String user = signup("서퍼");
 		long spotId = createSpot("인구해변", "강원", 37.969, 128.761);
-		write(spotId, user, "첫 글", List.of("/uploads/posts/first.jpg"));
+		write(spotId, user, "첫 글", List.of("/uploads/posts/00000000-0000-0000-0000-0000000000f1.jpg"));
 		write(spotId, user, "사진 없는 글", List.of());
-		write(spotId, user, "셋째 글", List.of("/uploads/posts/third-1.jpg", "/uploads/posts/third-2.jpg"));
+		write(spotId, user, "셋째 글", List.of("/uploads/posts/00000000-0000-0000-0000-000000000031.jpg", "/uploads/posts/00000000-0000-0000-0000-000000000032.jpg"));
 
 		JsonNode posts = items("/spots/" + spotId + "/posts", user);
 
 		assertThat(titleToImages(posts)).containsExactly(
-			Map.entry("셋째 글", List.of("/uploads/posts/third-1.jpg", "/uploads/posts/third-2.jpg")),
+			Map.entry("셋째 글", List.of("/uploads/posts/00000000-0000-0000-0000-000000000031.jpg", "/uploads/posts/00000000-0000-0000-0000-000000000032.jpg")),
 			Map.entry("사진 없는 글", List.of()),
-			Map.entry("첫 글", List.of("/uploads/posts/first.jpg")));
+			Map.entry("첫 글", List.of("/uploads/posts/00000000-0000-0000-0000-0000000000f1.jpg")));
 	}
 
 	@Test
 	void 내_글_목록에도_본문_전체와_사진_전부를_담는다() throws Exception {
 		String user = signup("서퍼");
 		long spotId = createSpot("인구해변", "강원", 37.969, 128.761);
-		write(spotId, user, "사진 두 장", List.of("/uploads/posts/a.jpg", "/uploads/posts/b.jpg"));
+		write(spotId, user, "사진 두 장", List.of("/uploads/posts/00000000-0000-0000-0000-00000000000a.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000b.jpg"));
 
 		JsonNode post = items("/users/me/posts", user).get(0);
 
 		assertThat(post.get("content").asText()).isEqualTo(LONG_CONTENT);
-		assertThat(texts(post.get("imageUrls"))).containsExactly("/uploads/posts/a.jpg", "/uploads/posts/b.jpg");
+		assertThat(texts(post.get("imageUrls"))).containsExactly("/uploads/posts/00000000-0000-0000-0000-00000000000a.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000b.jpg");
 		assertThat(post.get("spotName").asText()).isEqualTo("인구해변");
 	}
 
@@ -68,11 +68,11 @@ class PostFeedApiTest extends ApiIntegrationTest {
 	void 전체_글_목록에도_사진_전부를_담는다() throws Exception {
 		String user = signup("서퍼");
 		long spotId = createSpot("인구해변", "강원", 37.969, 128.761);
-		write(spotId, user, "사진 두 장", List.of("/uploads/posts/a.jpg", "/uploads/posts/b.jpg"));
+		write(spotId, user, "사진 두 장", List.of("/uploads/posts/00000000-0000-0000-0000-00000000000a.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000b.jpg"));
 
 		JsonNode post = items("/posts", user).get(0);
 
-		assertThat(texts(post.get("imageUrls"))).containsExactly("/uploads/posts/a.jpg", "/uploads/posts/b.jpg");
+		assertThat(texts(post.get("imageUrls"))).containsExactly("/uploads/posts/00000000-0000-0000-0000-00000000000a.jpg", "/uploads/posts/00000000-0000-0000-0000-00000000000b.jpg");
 	}
 
 	private void write(long spotId, String user, String title, List<String> imageUrls) throws Exception {

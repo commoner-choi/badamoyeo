@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.upload.service.FileStorageService;
 import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.common.ImageUrls;
 import badamoyeo_api.common.PageResponse;
@@ -29,17 +30,20 @@ public class PostService {
 	private final PostMapper postMapper;
 	private final UnusedImageCleaner unusedImageCleaner;
 	private final PostListAssembler postListAssembler;
+	private final FileStorageService fileStorageService;
 	private final int maxImageCount;
 
 	public PostService(
 		PostMapper postMapper,
 		UnusedImageCleaner unusedImageCleaner,
 		PostListAssembler postListAssembler,
+		FileStorageService fileStorageService,
 		@Value("${app.post.max-image-count:5}") int maxImageCount
 	) {
 		this.postMapper = postMapper;
 		this.unusedImageCleaner = unusedImageCleaner;
 		this.postListAssembler = postListAssembler;
+		this.fileStorageService = fileStorageService;
 		this.maxImageCount = maxImageCount;
 	}
 
@@ -66,8 +70,8 @@ public class PostService {
 	public PostCreateResponse createPost(Long spotId, Long userId, PostCreateRequest request) {
 		requireUser(userId);
 		validatePostRequest(request);
-		PostCreateRequest normalizedRequest = normalizeCreateRequest(request);
-		validateImageUrls(normalizedRequest.imageUrls());
+		PostCreateRequest normalized = normalizeCreateRequest(request);
+		PostCreateRequest normalizedRequest = new PostCreateRequest(normalized.title(), normalized.content(), ownImageUrls(normalized.imageUrls()));
 		if (!postMapper.existsActiveSpot(spotId)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
 		}
@@ -88,8 +92,8 @@ public class PostService {
 	public PostDetailResponse updatePost(Long postId, Long userId, PostUpdateRequest request) {
 		requireUser(userId);
 		validatePostRequest(request);
-		PostUpdateRequest normalizedRequest = normalizeUpdateRequest(request);
-		validateImageUrls(normalizedRequest.imageUrls());
+		PostUpdateRequest normalized = normalizeUpdateRequest(request);
+		PostUpdateRequest normalizedRequest = new PostUpdateRequest(normalized.title(), normalized.content(), ownImageUrls(normalized.imageUrls()));
 		PostRow post = findActivePost(postId, userId);
 		requireWriter(post, userId);
 
@@ -176,6 +180,22 @@ public class PostService {
 				postMapper.insertPostImage(postId, imageUrl.trim(), i);
 			}
 		}
+	}
+
+	/**
+	 * 장 수와 길이를 확인하고, 이 서버에 올린 글 사진만 남겨 한 가지 주소 모양으로 바꾼다. 빈 주소는 버린다.
+	 * null 은 그대로 둔다(수정에서 null 은 사진을 바꾸지 않는다는 뜻이다).
+	 */
+	private List<String> ownImageUrls(List<String> imageUrls) {
+		validateImageUrls(imageUrls);
+		if (imageUrls == null) {
+			return null;
+		}
+		return imageUrls.stream()
+			.filter(imageUrl -> imageUrl != null && !imageUrl.isBlank())
+			.map(imageUrl -> fileStorageService.ownUploadUrl(imageUrl, "posts")
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, ImageUrls.NOT_OWN_UPLOAD_MESSAGE)))
+			.toList();
 	}
 
 	private void validateImageUrls(List<String> imageUrls) {
