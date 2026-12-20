@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 
 import badamoyeo_api.support.ApiIntegrationTest;
+import badamoyeo_api.support.TestImages;
 
 /** 탈퇴 화면은 "작성하신 글, 댓글, 프로필 이미지를 포함한 모든 데이터가 삭제"된다고 안내한다. */
 class WithdrawalApiTest extends ApiIntegrationTest {
@@ -129,7 +130,7 @@ class WithdrawalApiTest extends ApiIntegrationTest {
 
 	private String upload(String path, String part, String authorization, String jsonPath) throws Exception {
 		String body = mockMvc.perform(multipart(path)
-				.file(new MockMultipartFile(part, "a.png", "image/png", new byte[] {1, 2, 3}))
+				.file(new MockMultipartFile(part, "a.png", "image/png", TestImages.png(8, 8)))
 				.header("Authorization", authorization))
 			.andReturn().getResponse().getContentAsString();
 		String url = com.jayway.jsonpath.JsonPath.read(body, jsonPath);

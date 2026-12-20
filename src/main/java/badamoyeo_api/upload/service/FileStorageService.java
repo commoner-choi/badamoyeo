@@ -3,7 +3,6 @@ package badamoyeo_api.upload.service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -39,11 +38,13 @@ public class FileStorageService {
 	private final String publicUrlPrefix;
 	private final Pattern storedUrlPattern;
 	private final long maxFileSizeBytes;
+	private final ImageSanitizer imageSanitizer;
 
 	public FileStorageService(
 		@Value("${app.upload.directory:uploads}") String uploadDirectory,
 		@Value("${app.upload.public-url-prefix:/uploads}") String publicUrlPrefix,
-		@Value("${app.upload.max-file-size-bytes:5242880}") long maxFileSizeBytes
+		@Value("${app.upload.max-file-size-bytes:5242880}") long maxFileSizeBytes,
+		ImageSanitizer imageSanitizer
 	) {
 		this.uploadDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize();
 		this.publicUrlPrefix = trimTrailingSlash(publicUrlPrefix);
@@ -51,6 +52,7 @@ public class FileStorageService {
 			Pattern.quote(this.publicUrlPrefix) + "/([a-zA-Z0-9_-]+/[0-9a-f-]{36}\\.[a-z]+)$"
 		);
 		this.maxFileSizeBytes = maxFileSizeBytes;
+		this.imageSanitizer = imageSanitizer;
 	}
 
 	public List<String> storeImages(List<MultipartFile> files, String category) {
@@ -62,11 +64,17 @@ public class FileStorageService {
 			.toList();
 	}
 
+	/** 사진을 다시 그려(위치 정보 제거, 크기 제한) 저장한다. 확장자는 파일 이름이 아니라 내용으로 정한다. */
 	public String storeImage(MultipartFile file, String category) {
 		validate(file);
 		String normalizedCategory = normalizeCategory(category);
-		String extension = extension(file.getOriginalFilename());
-		String filename = UUID.randomUUID() + "." + extension;
+		ImageSanitizer.CleanImage image;
+		try {
+			image = imageSanitizer.clean(file.getBytes());
+		} catch (IOException exception) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진을 읽을 수 없습니다. 다시 올려 주세요.", exception);
+		}
+		String filename = UUID.randomUUID() + "." + image.extension();
 		Path categoryDirectory = uploadDirectory.resolve(normalizedCategory).normalize();
 		Path target = categoryDirectory.resolve(filename).normalize();
 		if (!target.startsWith(uploadDirectory)) {
@@ -75,7 +83,7 @@ public class FileStorageService {
 
 		try {
 			Files.createDirectories(categoryDirectory);
-			Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+			Files.write(target, image.bytes());
 		} catch (IOException exception) {
 			throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "failed to store image", exception);
 		}
