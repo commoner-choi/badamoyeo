@@ -36,7 +36,8 @@ public class ApiExceptionHandler {
 			return ResponseEntity.status(exception.getStatusCode()).body(Map.of("message", TEMPORARY_FAILURE));
 		}
 		String message = exception.getReason() == null ? INVALID_REQUEST : exception.getReason();
-		return ResponseEntity.status(exception.getStatusCode()).body(Map.of("message", message));
+		// Retry-After 같은 예외의 헤더도 함께 보낸다.
+		return ResponseEntity.status(exception.getStatusCode()).headers(exception.getHeaders()).body(Map.of("message", message));
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
