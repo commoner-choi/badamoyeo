@@ -20,7 +20,7 @@ public interface CommentMapper {
 
 	void updateComment(@Param("commentId") Long commentId, @Param("content") String content);
 
-	void deleteComment(@Param("commentId") Long commentId);
+	int deleteComment(@Param("commentId") Long commentId);
 
 	void incrementPostCommentCount(@Param("postId") Long postId);
 

@@ -19,7 +19,7 @@ public interface PostMapper {
 
 	void updatePost(@Param("postId") Long postId, @Param("request") PostUpdateRequest request);
 
-	void deletePost(@Param("postId") Long postId);
+	int deletePost(@Param("postId") Long postId);
 
 	void incrementSpotPostCount(@Param("spotId") Long spotId);
 

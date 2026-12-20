@@ -95,7 +95,10 @@ public class CommentService {
 		CommentRow comment = requireActiveComment(commentId);
 		requireWriter(comment, userId);
 
-		commentMapper.deleteComment(commentId);
+		// 두 번 누른 삭제가 동시에 오면 둘 다 위의 확인을 지난다. 실제로 지운 요청만 댓글 수를 깎는다.
+		if (commentMapper.deleteComment(commentId) == 0) {
+			return;
+		}
 		commentMapper.decrementPostCommentCount(comment.postId());
 	}
 
