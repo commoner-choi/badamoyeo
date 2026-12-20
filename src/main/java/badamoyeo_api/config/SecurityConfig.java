@@ -47,6 +47,8 @@ public class SecurityConfig {
 					"/spots/*",
 					"/uploads/**"
 				).permitAll()
+				// Docker·로드밸런서가 로그인 없이 묻는 상태 확인. 다른 관리 주소는 열지 않는다(application.properties).
+				.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
 				.requestMatchers(HttpMethod.POST, "/ai/chat-completions").permitAll()
 				.requestMatchers(HttpMethod.GET, "/spots/*/ai-analysis").permitAll()
 				.requestMatchers("/admin/**").hasRole("ADMIN")
