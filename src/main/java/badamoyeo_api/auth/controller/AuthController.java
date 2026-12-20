@@ -40,6 +40,7 @@ public class AuthController {
 	private final NaverOAuthClient naverOAuthClient;
 	private final String oauthSuccessRedirectUri;
 	private final RefreshTokenCookies refreshTokenCookies;
+	private final OAuthStateCookies oauthStateCookies;
 
 	public AuthController(
 		AuthService authService,
@@ -47,7 +48,8 @@ public class AuthController {
 		KakaoOAuthClient kakaoOAuthClient,
 		NaverOAuthClient naverOAuthClient,
 		@Value("${auth.oauth.success-redirect-uri:http://localhost:5173/oauth/callback}") String oauthSuccessRedirectUri,
-		RefreshTokenCookies refreshTokenCookies
+		RefreshTokenCookies refreshTokenCookies,
+		OAuthStateCookies oauthStateCookies
 	) {
 		this.authService = authService;
 		this.googleOAuthClient = googleOAuthClient;
@@ -55,6 +57,7 @@ public class AuthController {
 		this.naverOAuthClient = naverOAuthClient;
 		this.oauthSuccessRedirectUri = oauthSuccessRedirectUri;
 		this.refreshTokenCookies = refreshTokenCookies;
+		this.oauthStateCookies = oauthStateCookies;
 	}
 
 	@PostMapping("/auth/signup")
@@ -90,13 +93,12 @@ public class AuthController {
 	}
 
 	@GetMapping("/auth/oauth/{provider}")
-	public ResponseEntity<Void> oauthLogin(
-		@PathVariable String provider,
-		@RequestParam(required = false) String state
-	) {
-		URI authorizationUri = authorizationUri(provider, state == null ? "" : state);
+	public ResponseEntity<Void> oauthLogin(@PathVariable String provider) {
+		String state = oauthStateCookies.newState();
+		URI authorizationUri = authorizationUri(provider, state);
 		return ResponseEntity.status(HttpStatus.FOUND)
 			.location(authorizationUri)
+			.header(HttpHeaders.SET_COOKIE, oauthStateCookies.issue(state).toString())
 			.build();
 	}
 
@@ -104,11 +106,16 @@ public class AuthController {
 	public ResponseEntity<Void> oauthCallback(
 		@PathVariable String provider,
 		@RequestParam(required = false) String code,
-		@RequestParam(required = false) String state
+		@RequestParam(required = false) String state,
+		@CookieValue(name = OAuthStateCookies.NAME, required = false) String expectedState
 	) {
 		// 브라우저가 직접 여는 주소라 실패해도 JSON 대신 앱 화면으로 돌려보낸다.
 		if (code == null) {
 			return redirectToFrontendWithError("cancelled");
+		}
+		if (!oauthStateCookies.matches(expectedState, state)) {
+			log.warn("OAuth state mismatch. provider={}", provider);
+			return redirectToFrontendWithError("expired");
 		}
 		try {
 			OAuthUserInfo oauthUser = fetchUserInfo(provider, code, state);
@@ -148,6 +155,7 @@ public class AuthController {
 		return ResponseEntity.status(HttpStatus.FOUND)
 			.location(location)
 			.header(HttpHeaders.SET_COOKIE, refreshTokenCookies.issue(response.refreshToken()).toString())
+			.header(HttpHeaders.SET_COOKIE, oauthStateCookies.expire().toString())
 			.build();
 	}
 
@@ -160,6 +168,7 @@ public class AuthController {
 			.toUri();
 		return ResponseEntity.status(HttpStatus.FOUND)
 			.location(location)
+			.header(HttpHeaders.SET_COOKIE, oauthStateCookies.expire().toString())
 			.build();
 	}
 
