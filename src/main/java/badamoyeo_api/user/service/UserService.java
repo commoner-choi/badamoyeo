@@ -1,5 +1,7 @@
 package badamoyeo_api.user.service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
@@ -32,6 +34,9 @@ import badamoyeo_api.user.mapper.UserMapper;
 
 @Service
 public class UserService {
+	/** 소셜 계정이 탈퇴하려면 이 시간 안에 로그인했어야 한다. */
+	private static final Duration RECENT_LOGIN = Duration.ofMinutes(10);
+
 	private final UserMapper userMapper;
 	private final PasswordEncoder passwordEncoder;
 	private final SpotService spotService;
@@ -157,9 +162,14 @@ public class UserService {
 	}
 
 	@Transactional
-	public void deleteMe(Long userId, UserDeleteRequest request) {
+	public void deleteMe(Long userId, Instant authTime, UserDeleteRequest request) {
 		requireUser(userId);
 		UserSecurityInfo user = requireSecurityInfo(userId);
+		if (!"LOCAL".equals(user.provider()) && !recentlyLoggedIn(authTime)) {
+			// 소셜 계정은 확인할 비밀번호가 없다. 대신 방금 소셜 인증을 마쳤는지 본다.
+			// 401 이면 화면이 토큰을 갱신해 다시 보내는데, 갱신해도 로그인 시각은 그대로라 403 으로 구분한다.
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "보안을 위해 다시 로그인한 뒤 탈퇴해 주세요.");
+		}
 		if ("LOCAL".equals(user.provider())) {
 			if (request == null || isBlank(request.password())) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호를 입력해 주세요.");
@@ -169,6 +179,10 @@ public class UserService {
 				warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 일치하지 않습니다." + warning));
 		}
 		withdrawalService.withdraw(userId);
+	}
+
+	private static boolean recentlyLoggedIn(Instant authTime) {
+		return authTime != null && authTime.isAfter(Instant.now().minus(RECENT_LOGIN));
 	}
 
 	private String currentProfileImageUrl(Long userId) {

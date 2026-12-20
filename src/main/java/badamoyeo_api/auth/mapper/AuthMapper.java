@@ -27,7 +27,9 @@ public interface AuthMapper {
 
 	UserAuthInfo findByProvider(@Param("provider") String provider, @Param("providerId") String providerId);
 
-	void insertRefreshToken(@Param("userId") Long userId, @Param("tokenHash") String tokenHash, @Param("expiresAt") LocalDateTime expiresAt);
+	/** createdAt 은 로그인 시각으로 쓰므로 expiresAt 과 같은 서버 시각으로 넣는다(DB 의 시간대를 따르지 않게). */
+	void insertRefreshToken(@Param("userId") Long userId, @Param("tokenHash") String tokenHash,
+		@Param("createdAt") LocalDateTime createdAt, @Param("expiresAt") LocalDateTime expiresAt);
 
 	RefreshTokenRecord findRefreshToken(@Param("tokenHash") String tokenHash);
 
