@@ -292,6 +292,10 @@ fetch("/auth/refresh", {
 탈퇴했거나 토큰 버전이 바뀐 사용자의 토큰을 401로 막습니다. 비밀번호를 바꾸면 버전이 올라가
 다른 기기에서 쓰던 액세스 토큰이 만료 시간을 기다리지 않고 바로 막힙니다.
 
+로그인, 비밀번호 변경, 탈퇴에서 비밀번호를 틀린 횟수는 계정마다 함께 셉니다. 연속으로 5번 틀리면
+15분 동안 맞는 비밀번호도 `429`로 막습니다. 동시에 보낸 요청이 한도를 넘지 못하게 비밀번호를 비교하기 전에
+시도를 먼저 세고, 틀린 요청의 롤백에 휩쓸리지 않게 별도 트랜잭션(`REQUIRES_NEW`)으로 기록합니다.
+
 ## 해양 예보 수집
 
 아래 6개 경험치 데이터를 공공 API에서 수집합니다.
@@ -326,6 +330,7 @@ POST /admin/ingest/marine-forecasts
 - `docs/ingestion-optimization.sql`: 기존 DB 보정용 SQL
 - `docs/post-list-index.sql`: 기존 DB에 게시글 목록 인덱스를 추가하는 SQL
 - `docs/access-token-version.sql`: 기존 DB에 토큰 버전 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
+- `docs/password-attempt-limit.sql`: 기존 DB에 비밀번호 시도 횟수 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
 - `docs/perf/post-list-query.md`: 장소·게시글 목록 조회 측정 결과와 인덱스를 고른 이유
 
 ## Postman

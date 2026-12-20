@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.service.AuthService;
+import badamoyeo_api.auth.service.PasswordVerifier;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.post.dto.PostListResponse;
 import badamoyeo_api.post.dto.PostListRow;
@@ -33,14 +34,16 @@ public class UserService {
 	private final SpotService spotService;
 	private final WithdrawalService withdrawalService;
 	private final AuthService authService;
+	private final PasswordVerifier passwordVerifier;
 
 	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
-		WithdrawalService withdrawalService, AuthService authService) {
+		WithdrawalService withdrawalService, AuthService authService, PasswordVerifier passwordVerifier) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
 		this.withdrawalService = withdrawalService;
 		this.authService = authService;
+		this.passwordVerifier = passwordVerifier;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -131,13 +134,10 @@ public class UserService {
 		if (!request.newPassword().equals(request.newPasswordConfirm())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호가 서로 다릅니다.");
 		}
-		if (request.newPassword().length() < 8) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 8자 이상이어야 합니다.");
-		}
+		AuthService.validateNewPassword(request.newPassword());
 		// 401 을 받으면 화면은 토큰이 만료된 줄 알고 토큰을 갱신한 뒤 다시 보낸다. 비밀번호가 틀린 것은 400 으로 구분한다.
-		if (user.password() == null || !passwordEncoder.matches(request.currentPassword(), user.password())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다.");
-		}
+		passwordVerifier.verify(userId, request.currentPassword(), user.password(),
+			warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다." + warning));
 		userMapper.updatePassword(userId, passwordEncoder.encode(request.newPassword()));
 		return authService.revokeAllAndIssueTokens(userId);
 	}
@@ -150,9 +150,9 @@ public class UserService {
 			if (request == null || isBlank(request.password())) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호를 입력해 주세요.");
 			}
-			if (user.password() == null || !passwordEncoder.matches(request.password(), user.password())) {
-				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "비밀번호가 일치하지 않습니다.");
-			}
+			// 401 을 받으면 화면은 토큰이 만료된 줄 알고 토큰을 갱신한 뒤 다시 보낸다. 비밀번호 변경처럼 400 으로 구분한다.
+			passwordVerifier.verify(userId, request.password(), user.password(),
+				warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 일치하지 않습니다." + warning));
 		}
 		withdrawalService.withdraw(userId);
 	}
