@@ -106,6 +106,8 @@ SSAFY에서 발급받은 GMS Key를 `OPENAI_API_KEY`에 설정합니다.
 GMS는 OpenAI Chat Completions가 아니라 문서에 안내된 Responses API를 사용하므로
 기본 요청 주소는 `https://gms.ssafy.io/gmsapi/api.openai.com/v1/responses`입니다.
 챗봇, 메인 추천, 상세 분석 모델은 모두 `gpt-5-mini`로 고정되어 있습니다.
+AI 서버가 60초 안에 답하지 않으면 요청을 포기하고 `502`로 답합니다. `GMS_READ_TIMEOUT_SECONDS`로 바꿀 수 있습니다.
+소셜 로그인 제공자는 10초, 공공 해양 API는 20초까지 기다립니다. 외부 호출이 끝없이 기다리면 요청 스레드가 묶여 다른 API도 응답하지 못하기 때문입니다.
 
 OAuth를 사용할 경우 아래 값도 설정합니다.
 
