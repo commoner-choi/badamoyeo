@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.ImageUrls;
 import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.service.AuthService;
 import badamoyeo_api.auth.service.PasswordVerifier;
@@ -59,7 +60,7 @@ public class UserService {
 		requireUser(userId);
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = userMapper.findMyPosts(userId, size, (currentPage - 1) * size)
+		List<PostListResponse> items = userMapper.findMyPosts(userId, size, PageResponse.offset(currentPage, size))
 			.stream()
 			.map(this::toPostListResponse)
 			.toList();
@@ -84,7 +85,7 @@ public class UserService {
 			date,
 			normalizedTimeSlot,
 			size,
-			(currentPage - 1) * size
+			PageResponse.offset(currentPage, size)
 		);
 		List<SpotCardResponse> items = spotService.attachForecasts(rows, date, normalizedTimeSlot);
 		long totalCount = userMapper.countMyFavoriteSpots(userId, date, normalizedTimeSlot);
@@ -198,6 +199,9 @@ public class UserService {
 			return null;
 		}
 		String nickname = request.nickname() == null ? null : request.nickname().trim();
+		if (ImageUrls.tooLong(request.profileImageUrl())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ImageUrls.TOO_LONG_MESSAGE);
+		}
 		return new UserUpdateRequest(nickname, request.profileImageUrl());
 	}
 

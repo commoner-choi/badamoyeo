@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.ImageUrls;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.post.dto.PostCreateRequest;
 import badamoyeo_api.post.dto.PostCreateResponse;
@@ -39,7 +40,7 @@ public class PostService {
 	public PageResponse<PostListResponse> findSpotPosts(Long spotId, int page, int pageSize, Long userId) {
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = postMapper.findSpotPosts(spotId, userId, size, (currentPage - 1) * size)
+		List<PostListResponse> items = postMapper.findSpotPosts(spotId, userId, size, PageResponse.offset(currentPage, size))
 			.stream()
 			.map(this::toListResponse)
 			.toList();
@@ -51,7 +52,7 @@ public class PostService {
 		String normalizedSort = normalizeSort(sort);
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = postMapper.findPosts(normalizedSort, userId, size, (currentPage - 1) * size)
+		List<PostListResponse> items = postMapper.findPosts(normalizedSort, userId, size, PageResponse.offset(currentPage, size))
 			.stream()
 			.map(this::toListResponse)
 			.toList();
@@ -101,7 +102,10 @@ public class PostService {
 		PostRow post = findActivePost(postId, userId);
 		requireWriter(post, userId);
 
-		postMapper.deletePost(postId);
+		// 두 번 누른 삭제가 동시에 오면 둘 다 위의 확인을 지난다. 실제로 지운 요청만 글 수를 깎는다.
+		if (postMapper.deletePost(postId) == 0) {
+			return;
+		}
 		postMapper.deletePostImages(postId);
 		postMapper.decrementSpotPostCount(post.spotId());
 	}
@@ -186,6 +190,9 @@ public class PostService {
 			.count();
 		if (validImageCount > maxImageCount) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진은 " + maxImageCount + "장까지 올릴 수 있습니다.");
+		}
+		if (imageUrls.stream().anyMatch(ImageUrls::tooLong)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ImageUrls.TOO_LONG_MESSAGE);
 		}
 	}
 

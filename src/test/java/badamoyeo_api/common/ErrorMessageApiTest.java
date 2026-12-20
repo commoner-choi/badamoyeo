@@ -61,6 +61,30 @@ class ErrorMessageApiTest extends ApiIntegrationTest {
 	}
 
 	@Test
+	void 너무_뒤의_페이지는_오류가_아니라_빈_목록이다() throws Exception {
+		// (page - 1) * pageSize 가 int 를 넘으면 음수 OFFSET 이 되어 SQL 오류와 500 이 났다.
+		mockMvc.perform(get("/posts").param("page", "2147483647").param("pageSize", "100"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items").isEmpty());
+	}
+
+	@Test
+	void 너무_긴_사진_주소는_이유를_알려_준다() throws Exception {
+		String user = signup("서퍼");
+		long spotId = createSpot("인구해변", "강원", 37.969, 128.761);
+		String tooLong = "/uploads/posts/" + "a".repeat(500) + ".jpg";
+
+		mockMvc.perform(post("/spots/" + spotId + "/posts").header("Authorization", user).contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("title", "제목", "content", "내용", "imageUrls", List.of(tooLong)))))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("사진 주소가 너무 깁니다."));
+		mockMvc.perform(patch("/users/me").header("Authorization", user).contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("profileImageUrl", tooLong))))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("사진 주소가 너무 깁니다."));
+	}
+
+	@Test
 	void 이미_가입한_이메일이면_알려_준다() throws Exception {
 		signup("서퍼");
 

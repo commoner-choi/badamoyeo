@@ -50,7 +50,7 @@ public class SpotService {
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
 		LocalDate date = effectiveTargetDate(targetDate);
-		SpotSearchCondition condition = condition(experience, sort, date, timeSlot, region, keyword, size, (currentPage - 1) * size, userLat, userLng, userId);
+		SpotSearchCondition condition = condition(experience, sort, date, timeSlot, region, keyword, size, PageResponse.offset(currentPage, size), userLat, userLng, userId);
 		List<SpotCardResponse> items = attachForecasts(spotMapper.findSpotCards(condition), date);
 		long totalCount = spotMapper.countSpotCards(condition);
 		return PageResponse.of(items, currentPage, size, totalCount);

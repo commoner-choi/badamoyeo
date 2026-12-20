@@ -1,9 +1,12 @@
 package badamoyeo_api.common;
 
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -21,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class ApiExceptionHandler {
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 	private static final String INVALID_REQUEST = "요청 값이 올바르지 않습니다.";
+	/** MySQL 8: Duplicate entry 'x' for key 'users.email' */
+	private static final Pattern DUPLICATE_KEY = Pattern.compile("for key '(?:[^'.]+\\.)?([^']+)'");
 	private static final String TEMPORARY_FAILURE = "일시적인 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.";
 
 	@ExceptionHandler(ResponseStatusException.class)
@@ -61,6 +66,24 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<Map<String, String>> handleNoResourceFound(NoResourceFoundException exception) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "찾을 수 없는 주소입니다."));
+	}
+
+	/**
+	 * 가입과 닉네임 변경은 확인한 뒤에 넣으므로, 같은 값이 동시에 오면 늦은 쪽이 유니크 키에 걸린다.
+	 * 이미 쓰인 값이라는 점은 같으니 확인 단계와 같은 409 와 안내를 준다.
+	 */
+	@ExceptionHandler(DuplicateKeyException.class)
+	public ResponseEntity<Map<String, String>> handleDuplicateKey(DuplicateKeyException exception) {
+		String detail = String.valueOf(exception.getMostSpecificCause().getMessage());
+		Matcher key = DUPLICATE_KEY.matcher(detail);
+		String keyName = key.find() ? key.group(1) : "";
+		String message = switch (keyName) {
+			case "email" -> "이미 가입된 이메일입니다.";
+			case "nickname" -> "이미 사용 중인 닉네임입니다.";
+			default -> "이미 처리된 요청입니다. 새로고침한 뒤 다시 확인해 주세요.";
+		};
+		log.info("Duplicate key rejected. key={}", keyName);
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", message));
 	}
 
 	@ExceptionHandler(Exception.class)
