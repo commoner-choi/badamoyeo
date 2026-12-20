@@ -85,7 +85,7 @@ public class MarineForecastIngestionScheduler {
 			return;
 		}
 		try {
-			recommendationService.refreshIfAbsent(result.experience(), targetDate);
+			recommendationService.refreshIfChanged(result.experience(), targetDate);
 			log.info("Refreshed AI spot recommendations for all forecast dates. experience={}, baseDate={}",
 				result.experience(), targetDate);
 		} catch (Exception exception) {
