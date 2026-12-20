@@ -1,5 +1,7 @@
 package badamoyeo_api.auth.controller;
 
+import org.springframework.web.bind.annotation.ResponseStatus;
+import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 
 import org.slf4j.Logger;
@@ -18,6 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import badamoyeo_api.auth.service.PasswordResetService;
+import badamoyeo_api.auth.dto.PasswordResetRequest;
+import badamoyeo_api.auth.dto.EmailRequest;
 import badamoyeo_api.auth.dto.AccessTokenResponse;
 import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.dto.LoginRequest;
@@ -35,6 +40,7 @@ public class AuthController {
 	private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
 	private final AuthService authService;
+	private final PasswordResetService passwordResetService;
 	private final GoogleOAuthClient googleOAuthClient;
 	private final KakaoOAuthClient kakaoOAuthClient;
 	private final NaverOAuthClient naverOAuthClient;
@@ -44,6 +50,7 @@ public class AuthController {
 
 	public AuthController(
 		AuthService authService,
+		PasswordResetService passwordResetService,
 		GoogleOAuthClient googleOAuthClient,
 		KakaoOAuthClient kakaoOAuthClient,
 		NaverOAuthClient naverOAuthClient,
@@ -52,12 +59,31 @@ public class AuthController {
 		OAuthStateCookies oauthStateCookies
 	) {
 		this.authService = authService;
+		this.passwordResetService = passwordResetService;
 		this.googleOAuthClient = googleOAuthClient;
 		this.kakaoOAuthClient = kakaoOAuthClient;
 		this.naverOAuthClient = naverOAuthClient;
 		this.oauthSuccessRedirectUri = oauthSuccessRedirectUri;
 		this.refreshTokenCookies = refreshTokenCookies;
 		this.oauthStateCookies = oauthStateCookies;
+	}
+
+	@PostMapping("/auth/signup/code")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void signupCode(@RequestBody(required = false) EmailRequest request, HttpServletRequest httpRequest) {
+		authService.requestSignupCode(request == null ? null : request.email(), httpRequest.getRemoteAddr());
+	}
+
+	@PostMapping("/auth/password-reset/code")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void passwordResetCode(@RequestBody(required = false) EmailRequest request, HttpServletRequest httpRequest) {
+		passwordResetService.requestCode(request == null ? null : request.email(), httpRequest.getRemoteAddr());
+	}
+
+	/** 비밀번호를 바꾸고 로그인과 같은 응답(액세스 토큰 + 로그인 유지 쿠키)을 준다. */
+	@PostMapping("/auth/password-reset")
+	public ResponseEntity<AccessTokenResponse> resetPassword(@RequestBody(required = false) PasswordResetRequest request) {
+		return tokenResponseWithRefreshCookie(passwordResetService.reset(request));
 	}
 
 	@PostMapping("/auth/signup")

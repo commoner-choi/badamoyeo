@@ -29,6 +29,7 @@ import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.dto.AuthUserResponse;
 import badamoyeo_api.auth.security.JwtAuthenticationFilter;
 import badamoyeo_api.auth.service.AuthService;
+import badamoyeo_api.auth.service.PasswordResetService;
 import badamoyeo_api.auth.service.GoogleOAuthClient;
 import badamoyeo_api.auth.service.KakaoOAuthClient;
 import badamoyeo_api.auth.service.NaverOAuthClient;
@@ -43,6 +44,8 @@ class OAuthCallbackTest {
 
 	@MockitoBean
 	private AuthService authService;
+	@MockitoBean
+	private PasswordResetService passwordResetService;
 	@MockitoBean
 	private GoogleOAuthClient googleOAuthClient;
 	@MockitoBean

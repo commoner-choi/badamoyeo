@@ -28,17 +28,44 @@ class ConcurrentSignupApiTest extends ApiIntegrationTest {
 	private static final int CLICKS = 8;
 
 	@Test
-	void 같은_이메일로_동시에_가입하면_하나만_되고_나머지는_409다() throws Exception {
+	void 같은_인증번호로_동시에_가입하면_하나만_된다() throws Exception {
+		// 인증번호는 한 번만 쓰인다. 두 번 누르거나 여러 탭에서 보내도 계정은 하나만 생긴다.
+		String email = emailOf("same");
+		requestCode("/auth/signup/code", email);
+		String code = mailbox.awaitCodeTo(email);
+
 		List<MockHttpServletResponse> responses = runAtOnce(i -> mockMvc.perform(post("/auth/signup")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(Map.of(
-					"email", "same@example.test", "password", PASSWORD, "nickname", "서퍼" + i))))
+					"email", email, "password", PASSWORD, "nickname", "서퍼" + i, "verificationCode", code))))
 			.andReturn().getResponse());
 
 		assertThat(responses).filteredOn(r -> r.getStatus() / 100 == 2).hasSize(1);
-		assertThat(responses).filteredOn(r -> r.getStatus() != 409 && r.getStatus() / 100 != 2).isEmpty();
-		assertThat(responses).filteredOn(r -> r.getStatus() == 409)
-			.allSatisfy(r -> assertThat(r.getContentAsString(StandardCharsets.UTF_8)).contains("이미 가입된 이메일입니다."));
+		assertThat(responses).filteredOn(r -> r.getStatus() / 100 != 2)
+			.allSatisfy(r -> assertThat(r.getStatus()).isIn(400, 409));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class)).isOne();
+	}
+
+	@Test
+	void 같은_인증번호로_동시에_비밀번호를_바꾸면_하나만_된다() throws Exception {
+		// 가입과 달리 막아 줄 UNIQUE 키가 없다. 인증번호를 쓴 것으로 표시하는 UPDATE 가 조건부여야 하나만 통과한다.
+		signup("서퍼");
+		String email = emailOf("서퍼");
+		requestCode("/auth/password-reset/code", email);
+		String code = mailbox.awaitCodeTo(email);
+
+		List<MockHttpServletResponse> responses = runAtOnce(i -> mockMvc.perform(post("/auth/password-reset")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("email", email, "verificationCode", code,
+					"newPassword", "new-password-" + i, "newPasswordConfirm", "new-password-" + i))))
+			.andReturn().getResponse());
+
+		assertThat(responses).filteredOn(r -> r.getStatus() == 200).hasSize(1);
+		assertThat(responses).filteredOn(r -> r.getStatus() != 200).allSatisfy(r -> {
+			assertThat(r.getStatus()).isEqualTo(400);
+			assertThat(r.getContentAsString(StandardCharsets.UTF_8))
+				.contains("인증번호가 올바르지 않거나 만료되었습니다. 인증번호를 다시 받아 주세요.");
+		});
 	}
 
 	@Test

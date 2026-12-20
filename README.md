@@ -51,6 +51,7 @@ docker compose up -d --build
 
 - 주소는 `http://localhost:8080`입니다. 포트가 겹치면 `.env`에 `API_PORT=18080`처럼 적습니다.
 - 장소와 예보는 `OPENAPI_MARINE_SERVICE_KEY`를 넣어야 수집됩니다. 없으면 목록이 비어 있습니다.
+- 가입·비밀번호 찾기 인증 메일은 밖으로 나가지 않고 함께 뜬 Mailpit에 모입니다. `http://localhost:8025`에서 읽습니다(포트는 `MAILPIT_PORT`).
 - `docker compose down`은 데이터를 남기고, `docker compose down -v`는 DB와 업로드 이미지까지 지웁니다.
 - `docs/schema.sql`은 DB가 비어 있을 때만 적용됩니다. 스키마가 바뀌면 `down -v`로 새로 만들거나 변경 SQL을 직접 적용합니다.
 - 상태 확인 주소는 로그인 없이 열려 있고, 상태(`UP`/`DOWN`)만 알려 줍니다. 다른 관리 주소(`/actuator/env` 등)는 열지 않습니다.
@@ -122,6 +123,19 @@ KAKAO_OAUTH_CLIENT_ID=...
 KAKAO_OAUTH_CLIENT_SECRET=...
 NAVER_OAUTH_CLIENT_ID=...
 NAVER_OAUTH_CLIENT_SECRET=...
+```
+
+가입·비밀번호 찾기 인증번호는 SMTP로 보냅니다. 값을 넣지 않으면 `localhost:1025`(Mailpit)로 보냅니다.
+실제로 보내려면 메일 발송 서비스의 SMTP 값을 넣습니다. 보내는 주소의 도메인에 SPF·DKIM을 설정해야 스팸함으로 가지 않습니다.
+
+```bash
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=...
+MAIL_PASSWORD=...
+MAIL_SMTP_AUTH=true
+MAIL_SMTP_STARTTLS=true
+MAIL_FROM=no-reply@your-domain.example
 ```
 
 운영 HTTPS 환경에서는 refresh token cookie 보안을 위해 아래 값을 권장합니다.
@@ -321,6 +335,29 @@ fetch("/auth/refresh", {
 실제로 로그인한 시각(`auth_time`, OIDC와 같은 이름)을 넣습니다. 토큰 갱신은 로그인이 아니므로 갱신한 토큰도 처음 로그인한
 시각을 이어받습니다. `401`이 아니라 `403`인 것은 화면이 `401`을 받으면 토큰을 갱신해 다시 보내기 때문입니다.
 
+### 이메일 인증번호 (가입·비밀번호 찾기)
+
+전에는 이메일을 확인하지 않고 가입시켜, 남의 이메일로 먼저 가입하면 진짜 주인은 그 이메일로 가입도 소셜 로그인도 할 수 없었습니다.
+비밀번호를 잊으면 계정을 되찾을 방법도 없었습니다. 둘 다 이메일로 받은 6자리 인증번호로 해결하고, 같은 장치를 함께 씁니다.
+
+| 요청 | 하는 일 |
+| --- | --- |
+| `POST /auth/signup/code` `{email}` | 가입 인증번호를 보냅니다. 이미 가입한 이메일이면 `409` |
+| `POST /auth/signup` `{email, password, nickname, verificationCode}` | 인증번호가 맞아야 가입됩니다 |
+| `POST /auth/password-reset/code` `{email}` | 이메일 계정이면 인증번호를, 소셜 계정이면 "소셜 로그인을 쓰세요" 안내를 보냅니다. 가입하지 않은 이메일에는 보내지 않습니다. 응답은 언제나 `204`입니다 |
+| `POST /auth/password-reset` `{email, verificationCode, newPassword, newPasswordConfirm}` | 비밀번호를 바꾸고 로그인 응답(액세스 토큰 + 로그인 유지 쿠키)을 줍니다 |
+
+- **링크가 아니라 번호인 이유**: 번호는 요청한 화면에 직접 넣어야 합니다. 남이 내 이메일로 요청한 메일을 실수로 눌러 그 사람의 가입이나 비밀번호 변경을 완료해 주는 일이 없고, 메일 앱 안의 브라우저로 열려 로그인이 엉뚱한 곳에 남는 일도 없습니다.
+- **저장**: `email_verification_codes`에 번호 원문이 아니라 `SHA-256(용도:이메일:번호)`만 둡니다. 번호는 10분 뒤 만료되고, 새로 받으면 예전 번호는 무효가 되며, 쓰였거나 만료된 번호는 매일 04:50(KST)에 지웁니다. 번호가 백만 가지뿐이라 해시만으로는 숨기기 어렵습니다. 실제 방어는 아래의 만료와 시도 횟수입니다.
+- **맞히기 막기**: 한 번호에 5번까지만 입력할 수 있습니다. 비밀번호 잠금과 같이, 비교하기 전에 시도를 조건부 UPDATE로 먼저 세고 별도 트랜잭션(`REQUIRES_NEW`)으로 기록해 틀린 요청이 롤백돼도 횟수가 남습니다. 번호 하나로 맞힐 확률은 20만분의 1이고, 번호를 새로 받아도 이메일마다 1시간에 5번이라 1시간에 25번(4만분의 1)까지만 시도할 수 있습니다.
+- **한 번만 쓰기**: 쓴 것으로 표시하는 `UPDATE … WHERE used_at IS NULL`이 1을 돌려준 요청만 통과합니다. 같은 번호로 비밀번호 변경을 8개 동시에 보내도 하나만 성공하는지 테스트합니다(가입은 이메일 UNIQUE 키도 함께 막습니다).
+- **메일 폭탄 막기**: 이메일마다 1분에 1번·1시간에 5번, IP마다 1시간에 30번까지 받습니다. 넘으면 `429`와 `Retry-After`를 줍니다. 화면은 다른 주소에서 뜨므로 CORS에서 `Retry-After`를 읽을 수 있게 열어 두었습니다.
+- **가입 여부 숨기기**: 비밀번호 찾기는 가입 여부와 상관없이 같은 응답·같은 한도입니다. 메일은 커밋 뒤 별도 스레드에서 보내므로 응답 시간으로도 드러나지 않습니다. 가입 화면은 원래 "이미 가입된 이메일"을 알려 주므로 가입 인증번호 요청만 `409`를 줍니다.
+- **비밀번호를 바꾸면**: 틀린 횟수와 잠금을 풀고, 다른 기기의 로그인을 모두 끊은 뒤 이 기기에만 새 토큰을 줍니다. 비밀번호를 도둑맞은 사람도 이 기능을 쓰기 때문입니다.
+- 이미 가입한 사용자는 아무것도 하지 않아도 됩니다. 새로 가입할 때만 인증번호가 필요합니다.
+
+남은 한계: 메일 발송이 실패하면 로그만 남고 다시 보내지 않습니다(사용자가 1분 뒤 다시 받습니다). 요청 한도는 서버 메모리에 있어 서버가 여러 대면 서버마다 따로 셉니다. 프록시 뒤에 둘 때는 AI 챗봇과 같이 `server.forward-headers-strategy=native`를 켜야 IP 한도가 프록시 하나가 아니라 사용자마다 걸립니다. 인증번호 원문은 메일 본문에 있으므로 메일 계정이 털리면 막을 수 없습니다.
+
 ## 해양 예보 수집
 
 아래 6개 경험치 데이터를 공공 API에서 수집합니다.
@@ -380,6 +417,7 @@ POST /admin/ingest/marine-forecasts
 - `docs/password-attempt-limit.sql`: 기존 DB에 비밀번호 시도 횟수 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
 - `docs/ai-recommendation-fingerprint.sql`: 기존 DB에 AI 추천의 입력 지문 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
 - `docs/refresh-token-hash.sql`: 기존 DB의 로그인 유지 토큰을 해시로 바꾸는 SQL. 이미 로그인한 사용자는 다시 로그인하지 않아도 됩니다 (이 기능을 배포하기 전에 한 번 적용)
+- `docs/email-verification-codes.sql`: 기존 DB에 이메일 인증번호 표를 만드는 SQL (이 기능을 배포하기 전에 한 번 적용)
 - `docs/perf/post-list-query.md`: 장소·게시글 목록 조회 측정 결과와 인덱스를 고른 이유
 
 ## Postman
