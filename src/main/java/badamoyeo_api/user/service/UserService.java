@@ -1,6 +1,7 @@
 package badamoyeo_api.user.service;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.common.ImageUrls;
 import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.service.AuthService;
@@ -36,15 +38,18 @@ public class UserService {
 	private final WithdrawalService withdrawalService;
 	private final AuthService authService;
 	private final PasswordVerifier passwordVerifier;
+	private final UnusedImageCleaner unusedImageCleaner;
 
 	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
-		WithdrawalService withdrawalService, AuthService authService, PasswordVerifier passwordVerifier) {
+		WithdrawalService withdrawalService, AuthService authService, PasswordVerifier passwordVerifier,
+		UnusedImageCleaner unusedImageCleaner) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
 		this.withdrawalService = withdrawalService;
 		this.authService = authService;
 		this.passwordVerifier = passwordVerifier;
+		this.unusedImageCleaner = unusedImageCleaner;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -100,7 +105,11 @@ public class UserService {
 		if (!hasProfileUpdate(normalizedRequest)) {
 			return findMe(userId);
 		}
+		String before = currentProfileImageUrl(userId);
 		userMapper.updateProfile(userId, normalizedRequest);
+		if (normalizedRequest.profileImageUrl() != null) {
+			unusedImageCleaner.deleteAfterCommit(Collections.singletonList(before));
+		}
 		return findMe(userId);
 	}
 
@@ -110,7 +119,9 @@ public class UserService {
 		if (isBlank(profileImageUrl)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "프로필 이미지를 선택해 주세요.");
 		}
+		String before = currentProfileImageUrl(userId);
 		userMapper.updateProfileImage(userId, profileImageUrl);
+		unusedImageCleaner.deleteAfterCommit(Collections.singletonList(before));
 		return findMe(userId);
 	}
 
@@ -156,6 +167,11 @@ public class UserService {
 				warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 일치하지 않습니다." + warning));
 		}
 		withdrawalService.withdraw(userId);
+	}
+
+	private String currentProfileImageUrl(Long userId) {
+		UserProfileResponse profile = userMapper.findProfile(userId);
+		return profile == null ? null : profile.profileImageUrl();
 	}
 
 	private void requireUser(Long userId) {

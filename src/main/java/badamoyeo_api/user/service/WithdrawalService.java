@@ -1,15 +1,12 @@
 package badamoyeo_api.user.service;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import badamoyeo_api.upload.service.FileStorageService;
+import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.user.mapper.WithdrawalMapper;
 
 /**
@@ -19,11 +16,11 @@ import badamoyeo_api.user.mapper.WithdrawalMapper;
 @Service
 public class WithdrawalService {
 	private final WithdrawalMapper withdrawalMapper;
-	private final FileStorageService fileStorageService;
+	private final UnusedImageCleaner unusedImageCleaner;
 
-	public WithdrawalService(WithdrawalMapper withdrawalMapper, FileStorageService fileStorageService) {
+	public WithdrawalService(WithdrawalMapper withdrawalMapper, UnusedImageCleaner unusedImageCleaner) {
 		this.withdrawalMapper = withdrawalMapper;
-		this.fileStorageService = fileStorageService;
+		this.unusedImageCleaner = unusedImageCleaner;
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -43,22 +40,7 @@ public class WithdrawalService {
 		withdrawalMapper.erasePosts(userId);
 		withdrawalMapper.anonymizeUser(userId);
 
-		deleteFilesAfterCommit(imageUrls);
-	}
-
-	/** 파일은 되돌릴 수 없으므로 DB 변경이 확정된 뒤에 지운다. 다른 사람도 쓰는 사진은 남긴다. */
-	private void deleteFilesAfterCommit(List<String> imageUrls) {
-		List<String> unusedPaths = imageUrls.stream()
-			.map(fileStorageService::storedPath)
-			.flatMap(Optional::stream)
-			.distinct()
-			.filter(path -> !withdrawalMapper.isImageInUse(path))
-			.toList();
-		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-			@Override
-			public void afterCommit() {
-				unusedPaths.forEach(fileStorageService::delete);
-			}
-		});
+		// 다른 사람도 쓰는 사진은 남기고, DB 변경이 확정된 뒤에 지운다.
+		unusedImageCleaner.deleteAfterCommit(imageUrls);
 	}
 }

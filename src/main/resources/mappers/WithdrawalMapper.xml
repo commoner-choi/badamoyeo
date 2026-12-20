@@ -15,12 +15,6 @@
 		WHERE p.user_id = #{userId}
 	</select>
 
-	<!-- 같은 사진이 상대 주소와 절대 주소로 나뉘어 저장될 수 있어 파일 경로로 비교한다. -->
-	<select id="isImageInUse" resultType="boolean">
-		SELECT EXISTS (SELECT 1 FROM post_images WHERE image_url LIKE CONCAT('%/', #{storedPath}))
-			OR EXISTS (SELECT 1 FROM users WHERE profile_image_url LIKE CONCAT('%/', #{storedPath}))
-	</select>
-
 	<update id="subtractSpotPostCounts">
 		UPDATE spots s
 		JOIN (
