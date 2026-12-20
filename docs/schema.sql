@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS ai_spot_recommendations (
 	spot_id bigint NOT NULL,
 	rank_no int NOT NULL,
 	reason varchar(500) NOT NULL,
+	source_fingerprint char(64) DEFAULT NULL,
 	generated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	PRIMARY KEY (id),
 	UNIQUE KEY uk_ai_recommendation_experience_date_rank (experience, forecast_date, rank_no),

@@ -82,18 +82,6 @@ class AiRecommendationServiceTest {
 	}
 
 	@Test
-	void skipsAiGenerationOnStartupWhenRecommendationsAlreadyExist() {
-		LocalDate date = LocalDate.of(2026, 6, 22);
-		when(mapper.findRecommendationForecastDates("surfing", date)).thenReturn(List.of(date));
-		when(mapper.existsRecommendations("surfing", date)).thenReturn(true);
-
-		service.refreshIfAbsent("surfing", date);
-
-		verify(mapper, never()).findCandidates(any(), any(), eq(20));
-		verify(generator, never()).generate(any(), any());
-	}
-
-	@Test
 	void generatesRecommendationsForEveryForecastDate() {
 		LocalDate baseDate = LocalDate.of(2026, 6, 23);
 		LocalDate nextDate = baseDate.plusDays(1);

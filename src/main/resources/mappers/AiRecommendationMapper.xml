@@ -11,15 +11,6 @@
 		ORDER BY forecast_date ASC
 	</select>
 
-	<select id="existsRecommendations" resultType="boolean">
-		SELECT EXISTS (
-			SELECT 1
-			FROM ai_spot_recommendations
-			WHERE experience = #{experience}
-				AND forecast_date = #{forecastDate}
-		)
-	</select>
-
 	<select id="findCandidates" resultType="badamoyeo_api.ai.recommendation.dto.AiRecommendationCandidate">
 		SELECT
 			s.id AS spotId,
@@ -70,6 +61,21 @@
 		WHERE experience = #{experience}
 			AND forecast_date = #{forecastDate}
 	</delete>
+
+	<!-- 한 날짜의 추천은 함께 만들어지므로 모든 행의 값이 같다. 컬럼이 비어 있던 예전 추천은 바뀐 것으로 본다. -->
+	<select id="findSourceFingerprint" resultType="string">
+		SELECT MAX(source_fingerprint)
+		FROM ai_spot_recommendations
+		WHERE experience = #{experience}
+			AND forecast_date = #{forecastDate}
+	</select>
+
+	<update id="updateSourceFingerprint">
+		UPDATE ai_spot_recommendations
+		SET source_fingerprint = #{fingerprint}
+		WHERE experience = #{experience}
+			AND forecast_date = #{forecastDate}
+	</update>
 
 	<insert id="insertRecommendations">
 		INSERT INTO ai_spot_recommendations (

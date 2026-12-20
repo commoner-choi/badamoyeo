@@ -1,8 +1,13 @@
 package badamoyeo_api.ai.recommendation.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,31 +48,37 @@ public class AiRecommendationService {
 		refreshAll(experience, forecastDate, false);
 	}
 
-	public void refreshIfAbsent(String experience, LocalDate forecastDate) {
+	/**
+	 * 추천의 근거가 바뀐 날짜만 다시 만든다. AI 사용료를 아끼려고 원래는 추천이 없는 날짜만 만들었는데,
+	 * 그러면 예보가 "매우나쁨"으로 바뀐 장소가 예전 이유와 함께 1위로 남았다.
+	 * 근거는 후보 장소와 시간대별 종합 지수다. 파고 같은 수치는 수집할 때마다 조금씩 바뀌어 넣지 않는다.
+	 */
+	public void refreshIfChanged(String experience, LocalDate forecastDate) {
 		refreshAll(experience, forecastDate, true);
 	}
 
-	private void refreshAll(String experience, LocalDate baseDate, boolean onlyIfAbsent) {
+	private void refreshAll(String experience, LocalDate baseDate, boolean onlyIfChanged) {
 		String normalizedExperience = Experience.from(experience).apiValue();
 		List<LocalDate> recommendationDates = recommendationMapper.findRecommendationForecastDates(
 			normalizedExperience,
 			baseDate
 		);
 		for (LocalDate recommendationDate : recommendationDates) {
-			refreshDate(normalizedExperience, recommendationDate, onlyIfAbsent);
+			refreshDate(normalizedExperience, recommendationDate, onlyIfChanged);
 		}
 	}
 
-	private void refreshDate(String experience, LocalDate recommendationDate, boolean onlyIfAbsent) {
-		if (onlyIfAbsent && recommendationMapper.existsRecommendations(experience, recommendationDate)) {
-			return;
-		}
+	private void refreshDate(String experience, LocalDate recommendationDate, boolean onlyIfChanged) {
 		List<AiRecommendationCandidate> candidates = recommendationMapper.findCandidates(
 			experience,
 			recommendationDate,
 			CANDIDATE_LIMIT
 		);
 		if (candidates.isEmpty()) {
+			return;
+		}
+		String fingerprint = fingerprint(candidates);
+		if (onlyIfChanged && fingerprint.equals(recommendationMapper.findSourceFingerprint(experience, recommendationDate))) {
 			return;
 		}
 
@@ -95,7 +106,29 @@ public class AiRecommendationService {
 		transactionTemplate.executeWithoutResult(status -> {
 			recommendationMapper.deleteRecommendations(experience, recommendationDate);
 			recommendationMapper.insertRecommendations(recommendations);
+			recommendationMapper.updateSourceFingerprint(experience, recommendationDate, fingerprint);
 		});
+	}
+
+	/** 후보 장소(순서 포함)와 시간대별 종합 지수를 SHA-256 으로 줄인다. */
+	static String fingerprint(List<AiRecommendationCandidate> candidates) {
+		StringBuilder source = new StringBuilder();
+		for (AiRecommendationCandidate candidate : candidates) {
+			source.append(candidate.spotId()).append(':');
+			List<String> slots = new ArrayList<>();
+			if (candidate.forecasts() != null) {
+				candidate.forecasts().forEach(forecast -> slots.add(
+					forecast.path("timeSlot").asText("") + "=" + forecast.path("totalIndex").asText("")));
+			}
+			slots.stream().sorted().forEach(slot -> source.append(slot).append(','));
+			source.append(';');
+		}
+		try {
+			byte[] hash = MessageDigest.getInstance("SHA-256").digest(source.toString().getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(hash);
+		} catch (NoSuchAlgorithmException exception) {
+			throw new IllegalStateException(exception);
+		}
 	}
 
 	private List<AiRecommendationSaveRequest> validateAndConvert(

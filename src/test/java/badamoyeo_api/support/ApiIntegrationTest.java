@@ -60,7 +60,7 @@ public abstract class ApiIntegrationTest {
 	void clearTables() {
 		jdbc.update("DELETE FROM comments WHERE parent_comment_id IS NOT NULL");
 		List.of("comments", "post_likes", "post_images", "posts", "favorite_spots", "refresh_tokens",
-			"marine_forecasts", "spots", "users").forEach(table -> jdbc.update("DELETE FROM " + table));
+			"ai_spot_recommendations", "ai_spot_analyses", "marine_forecasts", "spots", "users").forEach(table -> jdbc.update("DELETE FROM " + table));
 	}
 
 	/** 가입하고 Authorization 헤더 값을 돌려준다. */

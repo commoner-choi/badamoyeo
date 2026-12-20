@@ -16,11 +16,6 @@ public interface AiRecommendationMapper {
 		@Param("baseDate") LocalDate baseDate
 	);
 
-	boolean existsRecommendations(
-		@Param("experience") String experience,
-		@Param("forecastDate") LocalDate forecastDate
-	);
-
 	List<AiRecommendationCandidate> findCandidates(
 		@Param("experience") String experience,
 		@Param("forecastDate") LocalDate forecastDate,
@@ -33,4 +28,12 @@ public interface AiRecommendationMapper {
 	);
 
 	void insertRecommendations(@Param("recommendations") List<AiRecommendationSaveRequest> recommendations);
+
+	String findSourceFingerprint(@Param("experience") String experience, @Param("forecastDate") LocalDate forecastDate);
+
+	void updateSourceFingerprint(
+		@Param("experience") String experience,
+		@Param("forecastDate") LocalDate forecastDate,
+		@Param("fingerprint") String fingerprint
+	);
 }
