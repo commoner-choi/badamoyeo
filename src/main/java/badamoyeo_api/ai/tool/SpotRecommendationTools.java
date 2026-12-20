@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.LikeKeyword;
 import badamoyeo_api.ai.dto.AiSpotSearchCondition;
 import badamoyeo_api.ai.dto.AiSpotSearchResult;
 import badamoyeo_api.ai.mapper.AiSpotMapper;
@@ -36,8 +37,8 @@ public class SpotRecommendationTools {
 	) {
 		return aiSpotMapper.searchSpots(new AiSpotSearchCondition(
 			normalizeExperience(experience),
-			normalize(region),
-			normalize(keyword),
+			LikeKeyword.of(region),
+			LikeKeyword.of(keyword),
 			parseTargetDate(targetDate),
 			SORTS.contains(sort) ? sort : "best",
 			Math.min(Math.max(limit, 1), 10)

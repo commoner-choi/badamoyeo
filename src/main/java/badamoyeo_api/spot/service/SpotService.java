@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.LikeKeyword;
 import badamoyeo_api.ai.analysis.dto.AiSpotAnalysisResponse;
 import badamoyeo_api.ai.analysis.service.AiSpotAnalysisService;
 import badamoyeo_api.common.PageResponse;
@@ -80,7 +81,7 @@ public class SpotService {
 		if (trimmed.length() > 50) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어는 50자까지 입력할 수 있습니다.");
 		}
-		return spotMapper.countSpotsByExperience(trimmed);
+		return spotMapper.countSpotsByExperience(LikeKeyword.of(trimmed));
 	}
 
 	public SpotDetailResponse findSpotDetail(Long spotId, LocalDate targetDate, Long userId) {
@@ -152,7 +153,7 @@ public class SpotService {
 			targetDate,
 			ForecastTimeSlot.preferred(timeSlot, targetDate, LocalDateTime.now()),
 			normalizeRegion(region),
-			keyword,
+			LikeKeyword.of(keyword),
 			userLat,
 			userLng,
 			userId,

@@ -92,7 +92,7 @@
 			AND s.region = #{region}
 		</if>
 		<if test="keyword != null and keyword != ''">
-			AND (s.name LIKE CONCAT('%', #{keyword}, '%') OR s.region LIKE CONCAT('%', #{keyword}, '%'))
+			AND (s.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!' OR s.region LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
 		</if>
 		<choose>
 			<when test="sort == 'ai'">
@@ -138,7 +138,7 @@
 			AND s.region = #{region}
 		</if>
 		<if test="keyword != null and keyword != ''">
-			AND (s.name LIKE CONCAT('%', #{keyword}, '%') OR s.region LIKE CONCAT('%', #{keyword}, '%'))
+			AND (s.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!' OR s.region LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
 		</if>
 	</select>
 
@@ -225,7 +225,7 @@
 		SELECT experience, COUNT(*) AS count
 		FROM spots
 		WHERE active = 1
-			AND (name LIKE CONCAT('%', #{keyword}, '%') OR region LIKE CONCAT('%', #{keyword}, '%'))
+			AND (name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!' OR region LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
 		GROUP BY experience
 		ORDER BY count DESC, experience ASC
 	</select>

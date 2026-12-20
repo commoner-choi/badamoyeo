@@ -25,6 +25,28 @@ class SpotSearchApiTest extends ApiIntegrationTest {
 	}
 
 	@Test
+	void 검색어의_퍼센트와_밑줄은_글자_그대로_찾는다() throws Exception {
+		// LIKE 에서 % 와 _ 는 아무 글자나 뜻해, 그대로 넘기면 '%' 나 '_' 하나로 모든 장소가 나왔다.
+		createSpot("인구해변", "강원", 37.969, 128.761);
+		createSpot("100%해변", "강원", 37.9, 128.7);
+
+		mockMvc.perform(get("/spots").param("experience", "surfing").param("keyword", "%"))
+			.andExpect(jsonPath("$.items[*].spotName", contains("100%해변")));
+		mockMvc.perform(get("/spots").param("experience", "surfing").param("keyword", "_"))
+			.andExpect(jsonPath("$.totalCount").value(0));
+		mockMvc.perform(get("/spots/search-summary").param("keyword", "_"))
+			.andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
+	void 검색어_앞뒤_공백은_무시한다() throws Exception {
+		createSpot("인구해변", "강원", 37.969, 128.761);
+
+		mockMvc.perform(get("/spots").param("experience", "surfing").param("keyword", "  인구 "))
+			.andExpect(jsonPath("$.items[*].spotName", contains("인구해변")));
+	}
+
+	@Test
 	void 가까운순은_실제_거리로_정렬한다() throws Exception {
 		// 경도 1도는 위도 1도보다 짧다. 도 단위로만 비교하면 50km 떨어진 북쪽이 45km 떨어진 동쪽보다 앞선다.
 		createSpot("동쪽 45km", "경북", 36.0, 127.5);
