@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import badamoyeo_api.dashboard.dto.MarkerResponse;
+import badamoyeo_api.spot.dto.ExperienceCountResponse;
 import badamoyeo_api.spot.dto.SpotCardRow;
 import badamoyeo_api.spot.dto.SpotDetailRow;
 import badamoyeo_api.spot.dto.SpotForecastRow;
@@ -37,4 +38,6 @@ public interface SpotMapper {
 	void insertFavorite(@Param("spotId") Long spotId, @Param("userId") Long userId);
 
 	void deleteFavorite(@Param("spotId") Long spotId, @Param("userId") Long userId);
+
+	List<ExperienceCountResponse> countSpotsByExperience(@Param("keyword") String keyword);
 }
