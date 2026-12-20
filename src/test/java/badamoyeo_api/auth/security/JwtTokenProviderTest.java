@@ -59,7 +59,7 @@ class JwtTokenProviderTest {
 			assertThat(context).hasNotFailed();
 			JwtTokenProvider provider = context.getBean(JwtTokenProvider.class);
 
-			AuthUser user = provider.parseAccessToken(provider.createAccessToken(user("USER")));
+			AuthUser user = provider.parseAccessToken(provider.createAccessToken(user("USER"), Instant.now()));
 
 			assertThat(user.userId()).isEqualTo(7L);
 			assertThat(user.role()).isEqualTo("USER");
@@ -68,7 +68,7 @@ class JwtTokenProviderTest {
 
 	@Test
 	void 다른_비밀키로_만든_관리자_토큰은_거부한다() {
-		String forged = new JwtTokenProvider(new ObjectMapper(), OTHER_SECRET, 30).createAccessToken(user("ADMIN"));
+		String forged = new JwtTokenProvider(new ObjectMapper(), OTHER_SECRET, 30).createAccessToken(user("ADMIN"), Instant.now());
 		JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper(), SECRET, 30);
 
 		assertThatThrownBy(() -> provider.parseAccessToken(forged))
@@ -80,7 +80,7 @@ class JwtTokenProviderTest {
 	void 발급한_토큰에는_토큰_버전이_들어_있다() {
 		JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper(), SECRET, 30);
 
-		assertThat(provider.parseAccessToken(provider.createAccessToken(user("USER", 3))).tokenVersion()).isEqualTo(3);
+		assertThat(provider.parseAccessToken(provider.createAccessToken(user("USER", 3), Instant.now())).tokenVersion()).isEqualTo(3);
 	}
 
 	@Test

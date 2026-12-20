@@ -3,6 +3,7 @@ package badamoyeo_api.auth.security;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,17 +54,24 @@ public class JwtTokenProvider {
 		return secret.getBytes(StandardCharsets.UTF_8);
 	}
 
-	public String createAccessToken(UserAuthInfo user) {
+	/**
+	 * authTime 은 사용자가 비밀번호나 소셜 인증으로 실제 로그인한 시각이다(OIDC 의 auth_time).
+	 * 토큰을 갱신해도 바뀌지 않아, 탈퇴처럼 되돌릴 수 없는 일에 "최근에 로그인했는지"를 확인하는 데 쓴다.
+	 */
+	public String createAccessToken(UserAuthInfo user, Instant authTime) {
 		Instant now = Instant.now();
-		return createToken(Map.of(
-			"sub", user.userId().toString(),
-			"email", user.email(),
-			"nickname", user.nickname(),
-			"role", user.role(),
-			"ver", user.tokenVersion(),
-			"iat", now.getEpochSecond(),
-			"exp", now.plusSeconds(accessTokenSeconds).getEpochSecond()
-		));
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("sub", user.userId().toString());
+		payload.put("email", user.email());
+		payload.put("nickname", user.nickname());
+		payload.put("role", user.role());
+		payload.put("ver", user.tokenVersion());
+		payload.put("iat", now.getEpochSecond());
+		payload.put("exp", now.plusSeconds(accessTokenSeconds).getEpochSecond());
+		if (authTime != null) {
+			payload.put("auth_time", authTime.getEpochSecond());
+		}
+		return createToken(payload);
 	}
 
 	public AuthUser parseAccessToken(String token) {
@@ -79,7 +87,9 @@ public class JwtTokenProvider {
 			payload.get("nickname").toString(),
 			payload.get("role").toString(),
 			// 버전을 넣기 전에 발급한 토큰은 0번으로 본다. 컬럼 기본값과 같아 배포 직후에도 로그인이 풀리지 않는다.
-			payload.containsKey("ver") ? (int) number(payload.get("ver")) : 0
+			payload.containsKey("ver") ? (int) number(payload.get("ver")) : 0,
+			// 이 값을 넣기 전에 발급한 토큰은 로그인 시각을 모른다. 그런 토큰은 최근 로그인이 필요한 일에 쓰지 못한다.
+			payload.containsKey("auth_time") ? Instant.ofEpochSecond(number(payload.get("auth_time"))) : null
 		);
 	}
 

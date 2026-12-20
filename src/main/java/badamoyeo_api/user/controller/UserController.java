@@ -89,6 +89,6 @@ public class UserController {
 		@AuthenticationPrincipal AuthUser authUser,
 		@RequestBody(required = false) UserDeleteRequest request
 	) {
-		userService.deleteMe(authUser.userId(), request);
+		userService.deleteMe(authUser.userId(), authUser.authTime(), request);
 	}
 }

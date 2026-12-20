@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
@@ -114,7 +116,9 @@ public class AuthService {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
-		return new AuthResponse(jwtTokenProvider.createAccessToken(user), refreshTokenValue, toUserResponse(user));
+		// 갱신은 로그인이 아니므로, 이 토큰을 받은 로그인의 시각을 그대로 넘긴다.
+		Instant loggedInAt = refreshToken.createdAt().atZone(ZoneId.systemDefault()).toInstant();
+		return new AuthResponse(jwtTokenProvider.createAccessToken(user, loggedInAt), refreshTokenValue, toUserResponse(user));
 	}
 
 	@Transactional
@@ -168,9 +172,10 @@ public class AuthService {
 	}
 
 	private AuthResponse issueTokens(UserAuthInfo user) {
-		String accessToken = jwtTokenProvider.createAccessToken(user);
+		LocalDateTime now = LocalDateTime.now();
+		String accessToken = jwtTokenProvider.createAccessToken(user, now.atZone(ZoneId.systemDefault()).toInstant());
 		String refreshToken = createRefreshToken();
-		authMapper.insertRefreshToken(user.userId(), hash(refreshToken), LocalDateTime.now().plusDays(refreshTokenDays));
+		authMapper.insertRefreshToken(user.userId(), hash(refreshToken), now, now.plusDays(refreshTokenDays));
 		return new AuthResponse(accessToken, refreshToken, toUserResponse(user));
 	}
 
