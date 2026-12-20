@@ -27,13 +27,20 @@ public interface AuthMapper {
 
 	UserAuthInfo findByProvider(@Param("provider") String provider, @Param("providerId") String providerId);
 
-	/** createdAt 은 로그인 시각으로 쓰므로 expiresAt 과 같은 서버 시각으로 넣는다(DB 의 시간대를 따르지 않게). */
+	/** 시각은 모두 서버 시각으로 넣는다(DB 의 시간대를 따르지 않게). */
 	void insertRefreshToken(@Param("userId") Long userId, @Param("tokenHash") String tokenHash,
+		@Param("familyId") String familyId, @Param("authenticatedAt") LocalDateTime authenticatedAt,
 		@Param("createdAt") LocalDateTime createdAt, @Param("expiresAt") LocalDateTime expiresAt);
 
-	RefreshTokenRecord findRefreshToken(@Param("tokenHash") String tokenHash);
+	/** 같은 토큰으로 동시에 갱신하면 한 요청씩 차례로 본다(행 잠금). 앞 요청이 바꾼 결과를 뒤 요청이 본다. */
+	RefreshTokenRecord findRefreshTokenForUpdate(@Param("tokenHash") String tokenHash);
 
-	void revokeRefreshToken(@Param("tokenHash") String tokenHash);
+	void markRefreshTokenRotated(@Param("id") Long id, @Param("rotatedAt") LocalDateTime rotatedAt);
+
+	void revokeRefreshTokenFamily(@Param("familyId") String familyId);
+
+	String findRefreshTokenFamily(@Param("tokenHash") String tokenHash);
+
 
 	int deleteFinishedRefreshTokens(@Param("now") LocalDateTime now, @Param("limit") int limit);
 

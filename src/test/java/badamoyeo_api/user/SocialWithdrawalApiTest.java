@@ -54,8 +54,8 @@ class SocialWithdrawalApiTest extends ApiIntegrationTest {
 	@Test
 	void 토큰을_갱신해도_로그인한_시각은_그대로다() throws Exception {
 		UserAuthInfo user = socialUser();
-		jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_at) VALUES (?, SHA2('old-login', 256), ?, ?)",
-			user.userId(), LocalDateTime.now().plusDays(1), LocalDateTime.now().minusMinutes(30));
+		jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, family_id, authenticated_at, expires_at) VALUES (?, SHA2('old-login', 256), UUID(), ?, ?)",
+			user.userId(), LocalDateTime.now().minusMinutes(30), LocalDateTime.now().plusDays(1));
 		String refreshed = objectMapper.readTree(mockMvc.perform(post("/auth/refresh").cookie(new Cookie("refreshToken", "old-login")))
 			.andExpect(status().isOk())
 			.andReturn().getResponse().getContentAsString()).get("accessToken").asText();

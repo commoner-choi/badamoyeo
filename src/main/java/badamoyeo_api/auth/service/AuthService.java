@@ -1,5 +1,7 @@
 package badamoyeo_api.auth.service;
 
+import java.util.UUID;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -8,6 +10,8 @@ import java.time.ZoneId;
 import java.util.Base64;
 import java.util.regex.Pattern;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -35,6 +39,9 @@ public class AuthService {
 	private static final int MAX_PASSWORD_BYTES = 72;
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
 	private static final SecureRandom secureRandom = new SecureRandom();
+	/** 같은 쿠키를 쓰는 여러 탭이 거의 동시에 갱신해도 내보내지 않는 시간. */
+	static final Duration ROTATION_GRACE = Duration.ofSeconds(30);
+	private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
 	private final AuthMapper authMapper;
 	private final PasswordEncoder passwordEncoder;
@@ -122,15 +129,23 @@ public class AuthService {
 		return refresh(request == null ? null : request.refreshToken());
 	}
 
-	@Transactional
+	/**
+	 * 로그인 유지 토큰으로 액세스 토큰을 새로 받는다. 받을 때마다 로그인 유지 토큰도 새것으로 바꾼다(회전).
+	 * - 이미 바꾼 토큰이 ROTATION_GRACE 안에 다시 오면 다른 탭이 같은 쿠키로 동시에 갱신한 것으로 보고 액세스 토큰만 준다.
+	 *   새 쿠키는 먼저 바꾼 탭의 응답이 브라우저에 넣는다(쿠키는 탭끼리 같이 쓴다).
+	 * - 그보다 늦게 오면 누군가 예전 토큰을 복사해 쓰는 것이다(재사용). 그 로그인(가족)을 모두 끊고 토큰 버전을 올려
+	 *   이미 준 액세스 토큰도 막는다. 끊은 것이 롤백되지 않게 RefreshTokenReusedException 은 되돌리지 않는다.
+	 * 만료일과 로그인 시각은 처음 로그인을 따른다. 갱신으로 만료일을 늘리면 쓰는 한 영원히 로그인된다.
+	 */
+	@Transactional(noRollbackFor = RefreshTokenReusedException.class)
 	public AuthResponse refresh(String refreshTokenValue) {
 		if (isBlank(refreshTokenValue)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "로그인이 필요합니다.");
 		}
 
-		RefreshTokenRecord refreshToken = authMapper.findRefreshToken(hash(refreshTokenValue));
-		if (refreshToken == null || Boolean.TRUE.equals(refreshToken.revoked())
-			|| !refreshToken.expiresAt().isAfter(LocalDateTime.now())) {
+		LocalDateTime now = LocalDateTime.now();
+		RefreshTokenRecord refreshToken = authMapper.findRefreshTokenForUpdate(hash(refreshTokenValue));
+		if (refreshToken == null || Boolean.TRUE.equals(refreshToken.revoked()) || !refreshToken.expiresAt().isAfter(now)) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
@@ -139,9 +154,23 @@ public class AuthService {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
-		// 갱신은 로그인이 아니므로, 이 토큰을 받은 로그인의 시각을 그대로 넘긴다.
-		Instant loggedInAt = refreshToken.createdAt().atZone(ZoneId.systemDefault()).toInstant();
-		return new AuthResponse(jwtTokenProvider.createAccessToken(user, loggedInAt), refreshTokenValue, toUserResponse(user));
+		Instant loggedInAt = refreshToken.authenticatedAt().atZone(ZoneId.systemDefault()).toInstant();
+		if (refreshToken.rotatedAt() != null) {
+			if (refreshToken.rotatedAt().isAfter(now.minus(ROTATION_GRACE))) {
+				return new AuthResponse(jwtTokenProvider.createAccessToken(user, loggedInAt), null, toUserResponse(user));
+			}
+			authMapper.revokeRefreshTokenFamily(refreshToken.familyId());
+			authMapper.increaseTokenVersion(refreshToken.userId());
+			log.warn("Refresh token reuse detected. userId={}, familyId={}", refreshToken.userId(), refreshToken.familyId());
+			throw new RefreshTokenReusedException();
+		}
+
+		authMapper.markRefreshTokenRotated(refreshToken.id(), now);
+		String nextRefreshToken = createRefreshToken();
+		authMapper.insertRefreshToken(user.userId(), hash(nextRefreshToken), refreshToken.familyId(),
+			refreshToken.authenticatedAt(), now, refreshToken.expiresAt());
+		// 토큰 버전은 재사용을 감지하면 바뀐다. 같은 트랜잭션에서 다시 읽은 사용자로 액세스 토큰을 만든다.
+		return new AuthResponse(jwtTokenProvider.createAccessToken(user, loggedInAt), nextRefreshToken, toUserResponse(user));
 	}
 
 	@Transactional
@@ -149,12 +178,16 @@ public class AuthService {
 		logout(request == null ? null : request.refreshToken());
 	}
 
+	/** 이 로그인에서 이어진 토큰(예전에 바꾼 것 포함)을 모두 끊는다. 예전 토큰이 남으면 로그아웃 뒤에도 재사용 경보가 울린다. */
 	@Transactional
 	public void logout(String refreshToken) {
 		if (isBlank(refreshToken)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "로그인이 필요합니다.");
 		}
-		authMapper.revokeRefreshToken(hash(refreshToken));
+		String familyId = authMapper.findRefreshTokenFamily(hash(refreshToken));
+		if (familyId != null) {
+			authMapper.revokeRefreshTokenFamily(familyId);
+		}
 	}
 
 	/**
@@ -198,7 +231,7 @@ public class AuthService {
 		LocalDateTime now = LocalDateTime.now();
 		String accessToken = jwtTokenProvider.createAccessToken(user, now.atZone(ZoneId.systemDefault()).toInstant());
 		String refreshToken = createRefreshToken();
-		authMapper.insertRefreshToken(user.userId(), hash(refreshToken), now, now.plusDays(refreshTokenDays));
+		authMapper.insertRefreshToken(user.userId(), hash(refreshToken), UUID.randomUUID().toString(), now, now, now.plusDays(refreshTokenDays));
 		return new AuthResponse(accessToken, refreshToken, toUserResponse(user));
 	}
 

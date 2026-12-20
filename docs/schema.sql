@@ -121,11 +121,19 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 	user_id bigint NOT NULL,
 	-- 토큰 원문이 아니라 SHA-256(hex) 만 저장한다. DB 가 새어도 로그인을 이어 갈 수 없다.
 	token_hash char(64) NOT NULL,
+	-- 한 번의 로그인에서 이어진 토큰들. 갱신할 때마다 새 토큰을 같은 가족으로 만들고, 재사용을 감지하면 가족을 모두 끊는다.
+	family_id char(36) NOT NULL,
+	-- 실제로 로그인한 시각. 갱신해도 바뀌지 않는다(액세스 토큰의 auth_time).
+	authenticated_at datetime NOT NULL,
+	-- 로그인할 때 정한 만료일. 갱신해도 늘리지 않는다.
 	expires_at datetime NOT NULL,
 	revoked tinyint(1) NOT NULL DEFAULT '0',
+	-- 새 토큰으로 바꾼 시각. 바꾼 뒤 다시 오면 복사해 쓰는 것으로 본다(잠깐은 다른 탭의 동시 갱신으로 본다).
+	rotated_at datetime DEFAULT NULL,
 	created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	PRIMARY KEY (id),
 	UNIQUE KEY uk_refresh_tokens_token_hash (token_hash),
+	KEY idx_refresh_tokens_family (family_id),
 	KEY fk_refresh_tokens_user (user_id),
 	CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

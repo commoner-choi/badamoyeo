@@ -40,7 +40,7 @@ class RefreshTokenStorageApiTest extends ApiIntegrationTest {
 		// docs/refresh-token-hash.sql 은 기존 원문을 MySQL SHA2(token, 256) 으로 바꾼다. 서버의 해시와 같아야 한다.
 		signup("서퍼");
 		long userId = jdbc.queryForObject("SELECT id FROM users", Long.class);
-		jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, SHA2('old-raw-token', 256), ?)",
+		jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, family_id, authenticated_at, expires_at) VALUES (?, SHA2('old-raw-token', 256), UUID(), NOW(), ?)",
 			userId, LocalDateTime.now().plusDays(1));
 
 		mockMvc.perform(post("/auth/refresh").cookie(new Cookie("refreshToken", "old-raw-token"))).andExpect(status().isOk());
@@ -72,7 +72,7 @@ class RefreshTokenStorageApiTest extends ApiIntegrationTest {
 	}
 
 	private void insertToken(long userId, String raw, LocalDateTime expiresAt, boolean revoked) {
-		jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, expires_at, revoked) VALUES (?, SHA2(?, 256), ?, ?)",
+		jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, family_id, authenticated_at, expires_at, revoked) VALUES (?, SHA2(?, 256), UUID(), NOW(), ?, ?)",
 			userId, raw, expiresAt, revoked);
 	}
 

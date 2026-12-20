@@ -216,7 +216,7 @@
                 "refresh"
               ]
             },
-            "description": "HttpOnly Cookie에 저장된 refreshToken으로 새 accessToken을 재발급합니다.  \nrefreshToken이 유효하면 새로운 accessToken과 사용자 정보를 반환합니다.\n\n## Authorization\n\n인증 헤더 불필요\n\n## Cookie\n\n- refreshToken: HttpOnly Cookie\n    \n\n## Response\n\n- accessToken: 새로 발급된 JWT accessToken\n    \n- user.userId: 사용자 ID\n    \n- user.email: 이메일\n    \n- user.nickname: 닉네임\n    \n- user.profileImageUrl: 프로필 이미지 URL\n    \n\n## Header\n\n- Set-Cookie: refreshToken=...; HttpOnly; SameSite=Lax; Path=/auth\n    \n\n## Error\n\n- 401 Unauthorized: refreshToken이 없거나, 만료되었거나, 폐기된 경우"
+            "description": "HttpOnly Cookie에 저장된 refreshToken으로 새 accessToken을 재발급합니다.  \nrefreshToken이 유효하면 새로운 accessToken과 사용자 정보를 반환하고, refreshToken Cookie도 새 값으로 바꿉니다(회전).  \n이미 바꾼 refreshToken을 30초 안에 다시 보내면(다른 탭) accessToken만 주고 Cookie는 바꾸지 않습니다. 30초가 지나 다시 보내면 재사용으로 보고 그 로그인을 끊습니다(401).\n\n## Authorization\n\n인증 헤더 불필요\n\n## Cookie\n\n- refreshToken: HttpOnly Cookie\n    \n\n## Response\n\n- accessToken: 새로 발급된 JWT accessToken\n    \n- user.userId: 사용자 ID\n    \n- user.email: 이메일\n    \n- user.nickname: 닉네임\n    \n- user.profileImageUrl: 프로필 이미지 URL\n    \n\n## Header\n\n- Set-Cookie: refreshToken=...; HttpOnly; SameSite=Lax; Path=/auth\n    \n\n## Error\n\n- 401 Unauthorized: refreshToken이 없거나, 만료되었거나, 폐기된 경우\n    \n- 401 Unauthorized: 이미 바꾼 refreshToken을 다시 쓴 경우(\"보안을 위해 로그아웃했습니다. 다시 로그인해 주세요.\")"
           },
           "response": []
         },
