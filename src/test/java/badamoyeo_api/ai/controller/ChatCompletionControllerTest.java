@@ -1,8 +1,10 @@
 package badamoyeo_api.ai.controller;
 
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,18 +17,21 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.ai.dto.ChatCompletionResponse;
+import badamoyeo_api.ai.config.ChatRateLimitConfig;
 import badamoyeo_api.ai.service.ChatbotService;
 import badamoyeo_api.auth.security.JwtAuthenticationFilter;
 import badamoyeo_api.common.ApiExceptionHandler;
 
 @WebMvcTest(ChatCompletionController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(ApiExceptionHandler.class)
+@Import({ApiExceptionHandler.class, ChatRateLimitConfig.class})
+@TestPropertySource(properties = "app.ai.chat.limit-per-minute=2")
 class ChatCompletionControllerTest {
 	@Autowired
 	private MockMvc mockMvc;
@@ -53,6 +58,32 @@ class ChatCompletionControllerTest {
 			.andExpect(jsonPath("$.createdAt").value("2026-06-22T03:00:00Z"));
 
 		verify(chatbotService).complete("서핑 조건을 알려줘");
+	}
+
+	@Test
+	void 한_사람이_1분에_보낼_수_있는_질문_수를_넘으면_AI를_부르지_않고_429로_막는다() throws Exception {
+		// 질문마다 유료 AI 를 부른다. 막지 않으면 한 사람이 반복해 보내 비용과 AI 사용 한도를 다 쓸 수 있다.
+		when(chatbotService.complete("질문")).thenReturn(new ChatCompletionResponse("답", Instant.now()));
+
+		ask("10.0.0.1").andExpect(status().isOk());
+		ask("10.0.0.1").andExpect(status().isOk());
+		ask("10.0.0.1")
+			.andExpect(status().isTooManyRequests())
+			.andExpect(header().exists("Retry-After"))
+			.andExpect(jsonPath("$.message").value("AI에게 질문을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요."));
+		ask("10.0.0.2").andExpect(status().isOk());
+
+		verify(chatbotService, times(3)).complete("질문");
+	}
+
+	private org.springframework.test.web.servlet.ResultActions ask(String clientIp) throws Exception {
+		return mockMvc.perform(post("/ai/chat-completions")
+			.with(request -> {
+				request.setRemoteAddr(clientIp);
+				return request;
+			})
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"message\":\"질문\"}"));
 	}
 
 	@Test
