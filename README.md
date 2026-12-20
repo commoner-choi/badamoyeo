@@ -53,6 +53,10 @@ docker compose up -d --build
 - 장소와 예보는 `OPENAPI_MARINE_SERVICE_KEY`를 넣어야 수집됩니다. 없으면 목록이 비어 있습니다.
 - `docker compose down`은 데이터를 남기고, `docker compose down -v`는 DB와 업로드 이미지까지 지웁니다.
 - `docs/schema.sql`은 DB가 비어 있을 때만 적용됩니다. 스키마가 바뀌면 `down -v`로 새로 만들거나 변경 SQL을 직접 적용합니다.
+- 상태 확인 주소는 로그인 없이 열려 있고, 상태(`UP`/`DOWN`)만 알려 줍니다. 다른 관리 주소(`/actuator/env` 등)는 열지 않습니다.
+  - `/actuator/health/liveness`: 프로세스만 봅니다. DB가 잠깐 끊겼다고 서버를 재시작하면 모든 서버가 함께 재시작을 반복하므로 DB는 보지 않습니다.
+  - `/actuator/health/readiness`: DB 연결까지 봅니다. DB가 끊기면 `503`이 되어 그 서버로는 요청을 보내지 않게 합니다.
+  - `docker compose ps`의 api 상태(`healthy`)는 readiness로 정합니다. 로컬에서 DB를 멈추면 liveness는 `200`, readiness는 `503`이었고 DB를 다시 켜자 `200`으로 돌아왔습니다.
 
 로컬 실행용 설정이라 DB 비밀번호가 `compose.yaml`에 적혀 있습니다. 운영 배포에는 그대로 쓰지 않습니다.
 
