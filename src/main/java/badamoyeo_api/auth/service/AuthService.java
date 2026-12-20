@@ -123,10 +123,14 @@ public class AuthService {
 		authMapper.revokeRefreshToken(refreshToken);
 	}
 
-	/** 이 사용자의 모든 기기에서 로그인을 끊고, 요청한 기기에만 새 토큰을 준다. */
+	/**
+	 * 이 사용자의 모든 기기에서 로그인을 끊고, 요청한 기기에만 새 토큰을 준다.
+	 * 리프레시 토큰을 무효로 만들고, 토큰 버전을 올려 이미 발급한 액세스 토큰도 바로 막는다.
+	 */
 	@Transactional
 	public AuthResponse revokeAllAndIssueTokens(Long userId) {
 		authMapper.revokeRefreshTokensOf(userId);
+		authMapper.increaseTokenVersion(userId);
 		return issueTokens(authMapper.findById(userId));
 	}
 

@@ -3,6 +3,14 @@ package badamoyeo_api.auth.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Map;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -68,7 +76,38 @@ class JwtTokenProviderTest {
 			.hasMessageContaining("로그인 정보가 올바르지 않습니다.");
 	}
 
+	@Test
+	void 발급한_토큰에는_토큰_버전이_들어_있다() {
+		JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper(), SECRET, 30);
+
+		assertThat(provider.parseAccessToken(provider.createAccessToken(user("USER", 3))).tokenVersion()).isEqualTo(3);
+	}
+
+	@Test
+	void 버전이_없는_예전_토큰은_0번으로_읽는다() throws Exception {
+		// 배포 직전에 발급된 토큰도 만료될 때까지는 쓸 수 있어야 한다. 컬럼 기본값이 0이다.
+		long now = Instant.now().getEpochSecond();
+		String legacy = signed(Map.of("sub", "7", "email", "user@example.test", "nickname", "tester", "role", "USER",
+			"iat", now, "exp", now + 600));
+
+		assertThat(new JwtTokenProvider(new ObjectMapper(), SECRET, 30).parseAccessToken(legacy).tokenVersion()).isZero();
+	}
+
+	private static String signed(Map<String, Object> payload) throws Exception {
+		Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+		ObjectMapper objectMapper = new ObjectMapper();
+		String unsigned = encoder.encodeToString(objectMapper.writeValueAsBytes(Map.of("alg", "HS256", "typ", "JWT")))
+			+ "." + encoder.encodeToString(objectMapper.writeValueAsBytes(payload));
+		Mac mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+		return unsigned + "." + encoder.encodeToString(mac.doFinal(unsigned.getBytes(StandardCharsets.UTF_8)));
+	}
+
 	private static UserAuthInfo user(String role) {
-		return new UserAuthInfo(7L, "user@example.test", null, "tester", null, "LOCAL", role, "ACTIVE");
+		return user(role, 0);
+	}
+
+	private static UserAuthInfo user(String role, int tokenVersion) {
+		return new UserAuthInfo(7L, "user@example.test", null, "tester", null, "LOCAL", role, "ACTIVE", tokenVersion);
 	}
 }

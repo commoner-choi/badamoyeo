@@ -69,7 +69,8 @@
 			profile_image_url AS profileImageUrl,
 			provider,
 			role,
-			status
+			status,
+			token_version AS tokenVersion
 		FROM users
 		WHERE email = #{email}
 	</select>
@@ -83,7 +84,8 @@
 			profile_image_url AS profileImageUrl,
 			provider,
 			role,
-			status
+			status,
+			token_version AS tokenVersion
 		FROM users
 		WHERE id = #{userId}
 	</select>
@@ -97,7 +99,8 @@
 			profile_image_url AS profileImageUrl,
 			provider,
 			role,
-			status
+			status,
+			token_version AS tokenVersion
 		FROM users
 		WHERE provider = #{provider}
 			AND provider_id = #{providerId}
@@ -133,6 +136,20 @@
 		UPDATE refresh_tokens
 		SET revoked = 1
 		WHERE token = #{token}
+	</update>
+
+	<select id="findTokenState" resultType="badamoyeo_api.auth.dto.UserTokenState">
+		SELECT
+			status,
+			token_version AS tokenVersion
+		FROM users
+		WHERE id = #{userId}
+	</select>
+
+	<update id="increaseTokenVersion">
+		UPDATE users
+		SET token_version = token_version + 1
+		WHERE id = #{userId}
 	</update>
 
 	<update id="revokeRefreshTokensOf">

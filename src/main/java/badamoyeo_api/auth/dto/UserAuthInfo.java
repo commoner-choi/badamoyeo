@@ -8,6 +8,7 @@ public record UserAuthInfo(
 	String profileImageUrl,
 	String provider,
 	String role,
-	String status
+	String status,
+	int tokenVersion
 ) {
 }
