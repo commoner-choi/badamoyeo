@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
 	provider_id varchar(255) DEFAULT NULL,
 	role varchar(20) NOT NULL DEFAULT 'USER',
 	status varchar(20) NOT NULL DEFAULT 'ACTIVE',
+	token_version int NOT NULL DEFAULT 0,
 	created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	PRIMARY KEY (id),

@@ -60,6 +60,7 @@ public class JwtTokenProvider {
 			"email", user.email(),
 			"nickname", user.nickname(),
 			"role", user.role(),
+			"ver", user.tokenVersion(),
 			"iat", now.getEpochSecond(),
 			"exp", now.plusSeconds(accessTokenSeconds).getEpochSecond()
 		));
@@ -76,7 +77,9 @@ public class JwtTokenProvider {
 			Long.valueOf(payload.get("sub").toString()),
 			payload.get("email").toString(),
 			payload.get("nickname").toString(),
-			payload.get("role").toString()
+			payload.get("role").toString(),
+			// 버전을 넣기 전에 발급한 토큰은 0번으로 본다. 컬럼 기본값과 같아 배포 직후에도 로그인이 풀리지 않는다.
+			payload.containsKey("ver") ? (int) number(payload.get("ver")) : 0
 		);
 	}
 

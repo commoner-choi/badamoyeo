@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Param;
 import badamoyeo_api.auth.dto.RefreshTokenRecord;
 import badamoyeo_api.auth.dto.SignupRequest;
 import badamoyeo_api.auth.dto.UserAuthInfo;
+import badamoyeo_api.auth.dto.UserTokenState;
 import badamoyeo_api.auth.dto.OAuthUserInfo;
 
 @Mapper
@@ -33,4 +34,8 @@ public interface AuthMapper {
 	void revokeRefreshToken(@Param("token") String token);
 
 	void revokeRefreshTokensOf(@Param("userId") Long userId);
+
+	UserTokenState findTokenState(@Param("userId") Long userId);
+
+	void increaseTokenVersion(@Param("userId") Long userId);
 }

@@ -4,6 +4,7 @@ public record AuthUser(
 	Long userId,
 	String email,
 	String nickname,
-	String role
+	String role,
+	int tokenVersion
 ) {
 }

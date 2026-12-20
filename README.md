@@ -288,6 +288,10 @@ fetch("/auth/refresh", {
 });
 ```
 
+액세스 토큰에는 사용자의 토큰 버전(`ver`)이 들어 있습니다. 서버는 요청마다 사용자 한 줄을 PK로 읽어
+탈퇴했거나 토큰 버전이 바뀐 사용자의 토큰을 401로 막습니다. 비밀번호를 바꾸면 버전이 올라가
+다른 기기에서 쓰던 액세스 토큰이 만료 시간을 기다리지 않고 바로 막힙니다.
+
 ## 해양 예보 수집
 
 아래 6개 경험치 데이터를 공공 API에서 수집합니다.
@@ -321,6 +325,7 @@ POST /admin/ingest/marine-forecasts
 - `docs/schema.sql`: 신규 DB 생성용 스키마
 - `docs/ingestion-optimization.sql`: 기존 DB 보정용 SQL
 - `docs/post-list-index.sql`: 기존 DB에 게시글 목록 인덱스를 추가하는 SQL
+- `docs/access-token-version.sql`: 기존 DB에 토큰 버전 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
 - `docs/perf/post-list-query.md`: 장소·게시글 목록 조회 측정 결과와 인덱스를 고른 이유
 
 ## Postman
