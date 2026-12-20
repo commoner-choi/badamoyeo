@@ -1,6 +1,7 @@
 package badamoyeo_api.spot.controller;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import badamoyeo_api.auth.dto.AuthUser;
 import badamoyeo_api.common.PageResponse;
+import badamoyeo_api.spot.dto.ExperienceCountResponse;
 import badamoyeo_api.spot.dto.SpotCardResponse;
 import badamoyeo_api.spot.dto.SpotDetailResponse;
 import badamoyeo_api.spot.service.SpotService;
@@ -42,6 +44,11 @@ public class SpotController {
 		@AuthenticationPrincipal AuthUser authUser
 	) {
 		return spotService.findSpots(experience, sort, targetDate, timeSlot, region, keyword, page, pageSize, userLat, userLng, userId(authUser));
+	}
+
+	@GetMapping("/spots/search-summary")
+	public List<ExperienceCountResponse> searchSummary(@RequestParam String keyword) {
+		return spotService.searchSummary(keyword);
 	}
 
 	@GetMapping("/spots/{spotId}")

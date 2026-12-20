@@ -16,6 +16,7 @@ import badamoyeo_api.ai.analysis.service.AiSpotAnalysisService;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.dashboard.dto.MarkerResponse;
 import badamoyeo_api.spot.dto.Experience;
+import badamoyeo_api.spot.dto.ExperienceCountResponse;
 import badamoyeo_api.spot.dto.ForecastTimeSlot;
 import badamoyeo_api.spot.dto.SpotCardResponse;
 import badamoyeo_api.spot.dto.SpotCardRow;
@@ -68,6 +69,18 @@ public class SpotService {
 
 	public long countSpots(String experience, LocalDate targetDate) {
 		return spotMapper.countSpotCards(condition(experience, "index", effectiveTargetDate(targetDate), null, null, null, 1, 0, null, null, null));
+	}
+
+	/** 검색어가 어느 체험에 몇 곳 있는지. 목록 검색은 체험 하나 안에서만 찾기 때문에 화면이 갈 곳을 고르는 데 쓴다. */
+	public List<ExperienceCountResponse> searchSummary(String keyword) {
+		String trimmed = keyword == null ? "" : keyword.trim();
+		if (trimmed.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어를 입력해 주세요.");
+		}
+		if (trimmed.length() > 50) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어는 50자까지 입력할 수 있습니다.");
+		}
+		return spotMapper.countSpotsByExperience(trimmed);
 	}
 
 	public SpotDetailResponse findSpotDetail(Long spotId, LocalDate targetDate, Long userId) {

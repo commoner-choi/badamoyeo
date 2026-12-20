@@ -219,4 +219,14 @@
 		WHERE spot_id = #{spotId}
 			AND user_id = #{userId}
 	</delete>
+
+	<!-- 장소 목록과 같은 조건(이름 또는 지역)으로 찾되, 체험을 가리지 않고 체험별 장소 수만 센다. -->
+	<select id="countSpotsByExperience" resultType="badamoyeo_api.spot.dto.ExperienceCountResponse">
+		SELECT experience, COUNT(*) AS count
+		FROM spots
+		WHERE active = 1
+			AND (name LIKE CONCAT('%', #{keyword}, '%') OR region LIKE CONCAT('%', #{keyword}, '%'))
+		GROUP BY experience
+		ORDER BY count DESC, experience ASC
+	</select>
 </mapper>
