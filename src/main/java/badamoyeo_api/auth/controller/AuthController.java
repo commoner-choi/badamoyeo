@@ -98,13 +98,17 @@ public class AuthController {
 		return tokenResponseWithRefreshCookie(response);
 	}
 
+	/** 새 로그인 유지 토큰을 받았으면 쿠키를 바꾼다. 다른 탭이 방금 바꾼 경우에는 액세스 토큰만 준다. */
 	@PostMapping("/auth/refresh")
-	public AccessTokenResponse refresh(
+	public ResponseEntity<AccessTokenResponse> refresh(
 		@RequestBody(required = false) TokenRefreshRequest request,
 		@CookieValue(name = "refreshToken", required = false) String refreshTokenCookie
 	) {
 		AuthResponse response = authService.refresh(resolveRefreshToken(request, refreshTokenCookie));
-		return new AccessTokenResponse(response.accessToken(), response.user());
+		if (response.refreshToken() == null) {
+			return ResponseEntity.ok(new AccessTokenResponse(response.accessToken(), response.user()));
+		}
+		return tokenResponseWithRefreshCookie(response);
 	}
 
 	@PostMapping("/auth/logout")

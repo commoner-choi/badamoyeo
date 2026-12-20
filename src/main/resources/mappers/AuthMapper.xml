@@ -110,6 +110,8 @@
 		INSERT INTO refresh_tokens (
 			user_id,
 			token_hash,
+			family_id,
+			authenticated_at,
 			expires_at,
 			revoked,
 			created_at
@@ -117,28 +119,46 @@
 		VALUES (
 			#{userId},
 			#{tokenHash},
+			#{familyId},
+			#{authenticatedAt},
 			#{expiresAt},
 			0,
 			#{createdAt}
 		)
 	</insert>
 
-	<select id="findRefreshToken" resultType="badamoyeo_api.auth.dto.RefreshTokenRecord">
+	<select id="findRefreshTokenForUpdate" resultType="badamoyeo_api.auth.dto.RefreshTokenRecord">
 		SELECT
 			id,
 			user_id AS userId,
+			family_id AS familyId,
+			authenticated_at AS authenticatedAt,
 			expires_at AS expiresAt,
 			revoked,
-			created_at AS createdAt
+			rotated_at AS rotatedAt
+		FROM refresh_tokens
+		WHERE token_hash = #{tokenHash}
+		FOR UPDATE
+	</select>
+
+	<update id="markRefreshTokenRotated">
+		UPDATE refresh_tokens
+		SET rotated_at = #{rotatedAt}
+		WHERE id = #{id}
+	</update>
+
+	<update id="revokeRefreshTokenFamily">
+		UPDATE refresh_tokens
+		SET revoked = 1
+		WHERE family_id = #{familyId}
+			AND revoked = 0
+	</update>
+
+	<select id="findRefreshTokenFamily" resultType="string">
+		SELECT family_id
 		FROM refresh_tokens
 		WHERE token_hash = #{tokenHash}
 	</select>
-
-	<update id="revokeRefreshToken">
-		UPDATE refresh_tokens
-		SET revoked = 1
-		WHERE token_hash = #{tokenHash}
-	</update>
 
 	<select id="findTokenState" resultType="badamoyeo_api.auth.dto.UserTokenState">
 		SELECT
