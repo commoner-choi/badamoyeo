@@ -23,6 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 
 import badamoyeo_api.support.ApiIntegrationTest;
+import badamoyeo_api.support.TestImages;
 import badamoyeo_api.upload.service.UnusedUploadSweeper;
 
 /**
@@ -131,7 +132,7 @@ class UploadedFileCleanupApiTest extends ApiIntegrationTest {
 
 	private String upload(String path, String part, String authorization, String jsonPath) throws Exception {
 		String body = mockMvc.perform(multipart(path)
-				.file(new MockMultipartFile(part, "a.png", "image/png", new byte[] {1, 2, 3}))
+				.file(new MockMultipartFile(part, "a.png", "image/png", TestImages.png(8, 8)))
 				.header("Authorization", authorization))
 			.andExpect(status().is2xxSuccessful())
 			.andReturn().getResponse().getContentAsString();

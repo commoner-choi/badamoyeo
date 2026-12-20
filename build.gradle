@@ -22,6 +22,9 @@ dependencies {
 	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
+	// 사진을 다시 그려 저장할 때 쓴다. JDK 만으로는 WebP 를 읽지 못하고, CMYK JPEG 같은 휴대폰·편집기 사진을 읽다 실패한다.
+	implementation 'com.twelvemonkeys.imageio:imageio-jpeg:3.12.0'
+	implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
