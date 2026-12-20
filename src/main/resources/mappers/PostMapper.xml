@@ -80,6 +80,7 @@
 			s.region,
 			p.title,
 			LEFT(p.content, 120) AS contentPreview,
+			p.content,
 			(
 				SELECT pi.image_url
 				FROM post_images pi
@@ -126,6 +127,7 @@
 			s.region,
 			p.title,
 			LEFT(p.content, 120) AS contentPreview,
+			p.content,
 			(
 				SELECT pi.image_url
 				FROM post_images pi
@@ -199,5 +201,14 @@
 		FROM post_images
 		WHERE post_id = #{postId}
 		ORDER BY sort_order ASC, id ASC
+	</select>
+
+	<!-- 목록 한 페이지의 사진을 한 번에 읽는다. 글마다 읽으면 글 수만큼 쿼리가 나간다. -->
+	<select id="findImagesOfPosts" resultType="badamoyeo_api.post.dto.PostImageOfPostRow">
+		SELECT post_id AS postId, image_url AS imageUrl
+		FROM post_images
+		WHERE post_id IN
+		<foreach collection="postIds" item="postId" open="(" separator="," close=")">#{postId}</foreach>
+		ORDER BY post_id ASC, sort_order ASC, id ASC
 	</select>
 </mapper>

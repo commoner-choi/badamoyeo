@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 
 import badamoyeo_api.post.dto.PostImageRow;
 import badamoyeo_api.post.dto.PostInsertCommand;
+import badamoyeo_api.post.dto.PostImageOfPostRow;
 import badamoyeo_api.post.dto.PostListRow;
 import badamoyeo_api.post.dto.PostRow;
 import badamoyeo_api.post.dto.PostUpdateRequest;
@@ -42,4 +43,6 @@ public interface PostMapper {
 	PostRow findPost(@Param("postId") Long postId, @Param("userId") Long userId);
 
 	List<PostImageRow> findPostImages(@Param("postId") Long postId);
+
+	List<PostImageOfPostRow> findImagesOfPosts(@Param("postIds") List<Long> postIds);
 }

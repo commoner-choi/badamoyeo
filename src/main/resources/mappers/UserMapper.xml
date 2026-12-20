@@ -71,6 +71,7 @@
 			s.region,
 			p.title,
 			LEFT(p.content, 120) AS contentPreview,
+			p.content,
 			(
 				SELECT pi.image_url
 				FROM post_images pi
