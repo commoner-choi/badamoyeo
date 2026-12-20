@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.post.dto.PostListRow;
+import badamoyeo_api.common.ListCursor;
 import badamoyeo_api.upload.service.FileStorageService;
 import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.common.ImageUrls;
@@ -47,13 +49,14 @@ public class PostService {
 		this.maxImageCount = maxImageCount;
 	}
 
-	public PageResponse<PostListResponse> findSpotPosts(Long spotId, int page, int pageSize, Long userId) {
+	/** cursor 가 있으면 page 대신 그 위치 다음부터 준다. 한 개 더 읽어 다음이 있는지 안다. */
+	public PageResponse<PostListResponse> findSpotPosts(Long spotId, int page, int pageSize, String cursor, Long userId) {
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		List<PostListResponse> items = postListAssembler.assemble(
-			postMapper.findSpotPosts(spotId, userId, size, PageResponse.offset(currentPage, size)));
-		long totalCount = postMapper.countSpotPosts(spotId);
-		return PageResponse.of(items, currentPage, size, totalCount);
+		ListCursor after = ListCursor.decode(cursor);
+		int offset = after == null ? PageResponse.offset(currentPage, size) : 0;
+		List<PostListRow> rows = postMapper.findSpotPosts(spotId, userId, after, size + 1, offset);
+		return postListAssembler.page(rows, currentPage, size, postMapper.countSpotPosts(spotId));
 	}
 
 	public PageResponse<PostListResponse> findPosts(String sort, int page, int pageSize, Long userId) {

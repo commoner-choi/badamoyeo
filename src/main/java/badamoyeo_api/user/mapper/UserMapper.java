@@ -6,6 +6,7 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import badamoyeo_api.common.ListCursor;
 import badamoyeo_api.post.dto.PostListRow;
 import badamoyeo_api.spot.dto.SpotCardRow;
 import badamoyeo_api.user.dto.UserSecurityInfo;
@@ -26,7 +27,9 @@ public interface UserMapper {
 
 	void updatePassword(@Param("userId") Long userId, @Param("encodedPassword") String encodedPassword);
 
-	List<PostListRow> findMyPosts(@Param("userId") Long userId, @Param("limit") int limit, @Param("offset") int offset);
+	/** after 가 있으면 그보다 오래된 글만 준다(offset 은 0). */
+	List<PostListRow> findMyPosts(@Param("userId") Long userId, @Param("after") ListCursor after,
+		@Param("limit") int limit, @Param("offset") int offset);
 
 	long countMyPosts(@Param("userId") Long userId);
 
