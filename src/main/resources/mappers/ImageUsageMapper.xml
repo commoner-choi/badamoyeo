@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+	"https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="badamoyeo_api.upload.mapper.ImageUsageMapper">
+
+	<!-- 같은 사진이 상대 주소와 절대 주소로 나뉘어 저장될 수 있어 파일 경로로 비교한다. -->
+	<select id="isImageInUse" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM post_images WHERE image_url LIKE CONCAT('%/', #{storedPath}))
+			OR EXISTS (SELECT 1 FROM users WHERE profile_image_url LIKE CONCAT('%/', #{storedPath}))
+	</select>
+</mapper>

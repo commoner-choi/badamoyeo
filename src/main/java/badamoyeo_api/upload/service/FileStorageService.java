@@ -4,12 +4,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class FileStorageService {
 	private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 	private static final Pattern CATEGORY_PATTERN = Pattern.compile("[a-zA-Z0-9_-]+");
+	/** 이 서버가 저장한 파일 이름 모양이다. 업로드 폴더에 다른 파일이 있어도 건드리지 않는다. */
+	private static final Pattern STORED_PATH = Pattern.compile("[a-zA-Z0-9_-]+/[0-9a-f-]{36}\\.[a-z]+");
 	private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "webp");
 	private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
 		"image/jpeg",
@@ -83,6 +87,32 @@ public class FileStorageService {
 	public Optional<String> storedPath(String imageUrl) {
 		Matcher matcher = storedUrlPattern.matcher(imageUrl);
 		return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+	}
+
+	/** 업로드 폴더의 파일 중 마지막으로 바뀐 때가 before 보다 이른 것의 저장 경로(분류/파일명)다. */
+	public List<String> storedPathsOlderThan(Instant before) {
+		if (!Files.isDirectory(uploadDirectory)) {
+			return List.of();
+		}
+		try (Stream<Path> files = Files.walk(uploadDirectory, 2)) {
+			return files
+				.filter(Files::isRegularFile)
+				.filter(file -> lastModified(file).isBefore(before))
+				.map(file -> uploadDirectory.relativize(file).toString().replace('\\', '/'))
+				.filter(path -> STORED_PATH.matcher(path).matches())
+				.toList();
+		} catch (IOException exception) {
+			log.warn("Failed to list uploaded images. directory={}", uploadDirectory, exception);
+			return List.of();
+		}
+	}
+
+	private Instant lastModified(Path file) {
+		try {
+			return Files.getLastModifiedTime(file).toInstant();
+		} catch (IOException exception) {
+			return Instant.MAX;
+		}
 	}
 
 	public void delete(String storedPath) {

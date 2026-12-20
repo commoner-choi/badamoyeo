@@ -9,7 +9,6 @@ import org.apache.ibatis.annotations.Param;
 public interface WithdrawalMapper {
 	List<String> findImageUrls(@Param("userId") Long userId);
 
-	boolean isImageInUse(@Param("storedPath") String storedPath);
 
 	void subtractSpotPostCounts(@Param("userId") Long userId);
 

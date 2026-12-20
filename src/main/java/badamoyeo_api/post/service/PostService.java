@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.common.ImageUrls;
 import badamoyeo_api.common.PageResponse;
 import badamoyeo_api.post.dto.PostCreateRequest;
@@ -27,13 +28,16 @@ public class PostService {
 	private static final int MAX_CONTENT_LENGTH = 2000;
 
 	private final PostMapper postMapper;
+	private final UnusedImageCleaner unusedImageCleaner;
 	private final int maxImageCount;
 
 	public PostService(
 		PostMapper postMapper,
+		UnusedImageCleaner unusedImageCleaner,
 		@Value("${app.post.max-image-count:5}") int maxImageCount
 	) {
 		this.postMapper = postMapper;
+		this.unusedImageCleaner = unusedImageCleaner;
 		this.maxImageCount = maxImageCount;
 	}
 
@@ -92,7 +96,12 @@ public class PostService {
 		requireWriter(post, userId);
 
 		postMapper.updatePost(postId, normalizedRequest);
-		replaceImages(postId, normalizedRequest.imageUrls());
+		// 사진 목록을 보내지 않은 수정은 사진을 그대로 둔다. 전에는 사진이 모두 지워졌다.
+		if (normalizedRequest.imageUrls() != null) {
+			List<String> before = imageUrlsOf(postId);
+			replaceImages(postId, normalizedRequest.imageUrls());
+			unusedImageCleaner.deleteAfterCommit(before);
+		}
 		return findPostDetail(postId, userId);
 	}
 
@@ -106,8 +115,10 @@ public class PostService {
 		if (postMapper.deletePost(postId) == 0) {
 			return;
 		}
+		List<String> imageUrls = imageUrlsOf(postId);
 		postMapper.deletePostImages(postId);
 		postMapper.decrementSpotPostCount(post.spotId());
+		unusedImageCleaner.deleteAfterCommit(imageUrls);
 	}
 
 	private PostRow findActivePost(Long postId, Long userId) {
@@ -118,10 +129,14 @@ public class PostService {
 		return post;
 	}
 
-	private PostDetailResponse toDetail(PostRow post) {
-		List<String> imageUrls = postMapper.findPostImages(post.postId()).stream()
+	private List<String> imageUrlsOf(Long postId) {
+		return postMapper.findPostImages(postId).stream()
 			.map(PostImageRow::imageUrl)
 			.toList();
+	}
+
+	private PostDetailResponse toDetail(PostRow post) {
+		List<String> imageUrls = imageUrlsOf(post.postId());
 		return new PostDetailResponse(
 			post.postId(),
 			post.spotId(),
@@ -168,10 +183,10 @@ public class PostService {
 	}
 
 	private void replaceImages(Long postId, List<String> imageUrls) {
-		postMapper.deletePostImages(postId);
 		if (imageUrls == null) {
 			return;
 		}
+		postMapper.deletePostImages(postId);
 
 		for (int i = 0; i < imageUrls.size(); i++) {
 			String imageUrl = imageUrls.get(i);
