@@ -109,13 +109,13 @@
 	<insert id="insertRefreshToken">
 		INSERT INTO refresh_tokens (
 			user_id,
-			token,
+			token_hash,
 			expires_at,
 			revoked
 		)
 		VALUES (
 			#{userId},
-			#{token},
+			#{tokenHash},
 			#{expiresAt},
 			0
 		)
@@ -125,17 +125,16 @@
 		SELECT
 			id,
 			user_id AS userId,
-			token,
 			expires_at AS expiresAt,
 			revoked
 		FROM refresh_tokens
-		WHERE token = #{token}
+		WHERE token_hash = #{tokenHash}
 	</select>
 
 	<update id="revokeRefreshToken">
 		UPDATE refresh_tokens
 		SET revoked = 1
-		WHERE token = #{token}
+		WHERE token_hash = #{tokenHash}
 	</update>
 
 	<select id="findTokenState" resultType="badamoyeo_api.auth.dto.UserTokenState">
@@ -204,4 +203,12 @@
 		WHERE user_id = #{userId}
 			AND revoked = 0
 	</update>
+
+	<!-- 만료되었거나 로그아웃·비밀번호 변경으로 끊긴 토큰. 다시 쓸 수 없으므로 지운다. 한 번에 limit 건씩 지워 잠금을 짧게 둔다.
+	     expires_at 은 서버 시각(LocalDateTime.now())으로 적으므로 DB 의 NOW() 가 아니라 서버 시각과 비교한다. -->
+	<delete id="deleteFinishedRefreshTokens">
+		DELETE FROM refresh_tokens
+		WHERE expires_at &lt;= #{now} OR revoked = 1
+		LIMIT #{limit}
+	</delete>
 </mapper>

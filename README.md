@@ -300,6 +300,11 @@ fetch("/auth/refresh", {
 15분 동안 맞는 비밀번호도 `429`로 막습니다. 동시에 보낸 요청이 한도를 넘지 못하게 비밀번호를 비교하기 전에
 시도를 먼저 세고, 틀린 요청의 롤백에 휩쓸리지 않게 별도 트랜잭션(`REQUIRES_NEW`)으로 기록합니다.
 
+로그인 유지 토큰(`refreshToken`)은 DB에 원문 대신 SHA-256 해시(`token_hash`)만 저장합니다. DB 백업이나 조회 결과가
+새어도 그 값으로는 로그인을 이어 갈 수 없습니다. 토큰이 48바이트 난수라 추측할 수 없으므로 비밀번호처럼 느린 해시는 쓰지 않고,
+같은 입력이면 같은 값이 나와 인덱스로 바로 찾습니다. 만료되었거나 로그아웃·비밀번호 변경으로 끊긴 토큰은 매일 04:40(KST)에
+1,000건씩 나눠 지웁니다. 토큰을 쓸 때마다 새 토큰으로 바꾸는 회전(rotation)은 아직 하지 않습니다.
+
 ## 해양 예보 수집
 
 아래 6개 경험치 데이터를 공공 API에서 수집합니다.
@@ -350,6 +355,8 @@ POST /admin/ingest/marine-forecasts
 - `docs/post-list-index.sql`: 기존 DB에 게시글 목록 인덱스를 추가하는 SQL
 - `docs/access-token-version.sql`: 기존 DB에 토큰 버전 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
 - `docs/password-attempt-limit.sql`: 기존 DB에 비밀번호 시도 횟수 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
+- `docs/ai-recommendation-fingerprint.sql`: 기존 DB에 AI 추천의 입력 지문 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)
+- `docs/refresh-token-hash.sql`: 기존 DB의 로그인 유지 토큰을 해시로 바꾸는 SQL. 이미 로그인한 사용자는 다시 로그인하지 않아도 됩니다 (이 기능을 배포하기 전에 한 번 적용)
 - `docs/perf/post-list-query.md`: 장소·게시글 목록 조회 측정 결과와 인덱스를 고른 이유
 
 ## Postman

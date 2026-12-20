@@ -1,9 +1,12 @@
 package badamoyeo_api.auth.service;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -100,7 +103,7 @@ public class AuthService {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "로그인이 필요합니다.");
 		}
 
-		RefreshTokenRecord refreshToken = authMapper.findRefreshToken(refreshTokenValue);
+		RefreshTokenRecord refreshToken = authMapper.findRefreshToken(hash(refreshTokenValue));
 		if (refreshToken == null || Boolean.TRUE.equals(refreshToken.revoked())
 			|| !refreshToken.expiresAt().isAfter(LocalDateTime.now())) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
@@ -111,7 +114,7 @@ public class AuthService {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
-		return new AuthResponse(jwtTokenProvider.createAccessToken(user), refreshToken.token(), toUserResponse(user));
+		return new AuthResponse(jwtTokenProvider.createAccessToken(user), refreshTokenValue, toUserResponse(user));
 	}
 
 	@Transactional
@@ -124,7 +127,7 @@ public class AuthService {
 		if (isBlank(refreshToken)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "로그인이 필요합니다.");
 		}
-		authMapper.revokeRefreshToken(refreshToken);
+		authMapper.revokeRefreshToken(hash(refreshToken));
 	}
 
 	/**
@@ -167,12 +170,25 @@ public class AuthService {
 	private AuthResponse issueTokens(UserAuthInfo user) {
 		String accessToken = jwtTokenProvider.createAccessToken(user);
 		String refreshToken = createRefreshToken();
-		authMapper.insertRefreshToken(user.userId(), refreshToken, LocalDateTime.now().plusDays(refreshTokenDays));
+		authMapper.insertRefreshToken(user.userId(), hash(refreshToken), LocalDateTime.now().plusDays(refreshTokenDays));
 		return new AuthResponse(accessToken, refreshToken, toUserResponse(user));
 	}
 
 	private AuthUserResponse toUserResponse(UserAuthInfo user) {
 		return new AuthUserResponse(user.userId(), user.email(), user.nickname(), user.profileImageUrl());
+	}
+
+	/**
+	 * 로그인 유지 토큰은 DB 에 SHA-256(hex) 로만 둔다. 토큰이 48바이트 난수라 추측할 수 없으므로
+	 * 비밀번호처럼 느린 해시(BCrypt)는 필요 없고, 같은 입력이면 같은 값이라 WHERE 로 바로 찾을 수 있다.
+	 */
+	static String hash(String refreshToken) {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(refreshToken.getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 을 쓸 수 없습니다.", e);
+		}
 	}
 
 	private String createRefreshToken() {

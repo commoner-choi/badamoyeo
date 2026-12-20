@@ -27,11 +27,13 @@ public interface AuthMapper {
 
 	UserAuthInfo findByProvider(@Param("provider") String provider, @Param("providerId") String providerId);
 
-	void insertRefreshToken(@Param("userId") Long userId, @Param("token") String token, @Param("expiresAt") LocalDateTime expiresAt);
+	void insertRefreshToken(@Param("userId") Long userId, @Param("tokenHash") String tokenHash, @Param("expiresAt") LocalDateTime expiresAt);
 
-	RefreshTokenRecord findRefreshToken(@Param("token") String token);
+	RefreshTokenRecord findRefreshToken(@Param("tokenHash") String tokenHash);
 
-	void revokeRefreshToken(@Param("token") String token);
+	void revokeRefreshToken(@Param("tokenHash") String tokenHash);
+
+	int deleteFinishedRefreshTokens(@Param("now") LocalDateTime now, @Param("limit") int limit);
 
 	void revokeRefreshTokensOf(@Param("userId") Long userId);
 
