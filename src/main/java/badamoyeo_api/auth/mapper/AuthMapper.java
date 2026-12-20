@@ -38,4 +38,14 @@ public interface AuthMapper {
 	UserTokenState findTokenState(@Param("userId") Long userId);
 
 	void increaseTokenVersion(@Param("userId") Long userId);
+
+	int reservePasswordAttempt(@Param("userId") Long userId, @Param("maxFailures") int maxFailures);
+
+	int findPasswordFailureCount(@Param("userId") Long userId);
+
+	void lockPassword(@Param("userId") Long userId, @Param("lockMinutes") int lockMinutes);
+
+	void resetPasswordFailures(@Param("userId") Long userId);
+
+	Integer findPasswordLockMinutesLeft(@Param("userId") Long userId);
 }

@@ -37,6 +37,8 @@ class ErrorMessageApiTest extends ApiIntegrationTest {
 	@CsvSource({
 		"not-an-email, test-password, 서퍼, 올바른 이메일을 입력해 주세요.",
 		"a@example.test, 1234567, 서퍼, 비밀번호는 8자 이상이어야 합니다.",
+		// BCrypt 는 72바이트까지만 받는다. 한글 25자(75바이트)를 넣으면 500 이 났다.
+		"a@example.test, 가나다라마바사아자차카타파하가나다라마바사아자차카타, 서퍼, '비밀번호가 너무 깁니다. 영문 72자, 한글 24자 이하로 입력해 주세요.'",
 		"a@example.test, test-password, 가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가, 닉네임은 40자 이하여야 합니다.",
 	})
 	void 가입할_수_없는_이유를_알려_준다(String email, String password, String nickname, String message) throws Exception {
@@ -44,6 +46,18 @@ class ErrorMessageApiTest extends ApiIntegrationTest {
 				.content(objectMapper.writeValueAsString(Map.of("email", email, "password", password, "nickname", nickname))))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value(message));
+	}
+
+	@Test
+	void 너무_긴_새_비밀번호는_이유를_알려_준다() throws Exception {
+		String user = signup("서퍼");
+		String tooLong = "가".repeat(25);
+
+		mockMvc.perform(patch("/users/me/password").header("Authorization", user).contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"currentPassword", PASSWORD, "newPassword", tooLong, "newPasswordConfirm", tooLong))))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("비밀번호가 너무 깁니다. 영문 72자, 한글 24자 이하로 입력해 주세요."));
 	}
 
 	@Test

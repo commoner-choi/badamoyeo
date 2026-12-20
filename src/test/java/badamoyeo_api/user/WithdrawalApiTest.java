@@ -111,7 +111,7 @@ class WithdrawalApiTest extends ApiIntegrationTest {
 		String user = signup("서퍼");
 		long postId = createPost(createSpot("인구해변", "강원", 37.969, 128.761), user, "남을 글", List.of());
 
-		withdraw(user, "wrong-password").andExpect(status().isUnauthorized())
+		withdraw(user, "wrong-password").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("비밀번호가 일치하지 않습니다."));
 
 		mockMvc.perform(get("/posts/" + postId)).andExpect(jsonPath("$.title").value("남을 글"));

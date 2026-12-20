@@ -152,6 +152,52 @@
 		WHERE id = #{userId}
 	</update>
 
+	<!--
+		잠겨 있지 않고 한도 안이면 횟수를 하나 올린다. 잠금 시간이 지났으면 1번째 시도로 다시 센다.
+		MySQL 은 SET 을 왼쪽부터 적용하므로 password_locked_until 을 지우기 전에 횟수를 계산한다.
+		updated_at = updated_at 은 시도 기록 때문에 회원정보 수정 시각이 바뀌지 않게 한다.
+	-->
+	<update id="reservePasswordAttempt">
+		UPDATE users
+		SET failed_password_count = IF(password_locked_until IS NULL, failed_password_count + 1, 1),
+			password_locked_until = NULL,
+			updated_at = updated_at
+		WHERE id = #{userId}
+			AND (
+				(password_locked_until IS NULL AND failed_password_count &lt; #{maxFailures})
+				OR password_locked_until &lt;= NOW()
+			)
+	</update>
+
+	<select id="findPasswordFailureCount" resultType="int">
+		SELECT failed_password_count
+		FROM users
+		WHERE id = #{userId}
+	</select>
+
+	<update id="lockPassword">
+		UPDATE users
+		SET password_locked_until = NOW() + INTERVAL #{lockMinutes} MINUTE,
+			updated_at = updated_at
+		WHERE id = #{userId}
+			AND password_locked_until IS NULL
+	</update>
+
+	<update id="resetPasswordFailures">
+		UPDATE users
+		SET failed_password_count = 0,
+			password_locked_until = NULL,
+			updated_at = updated_at
+		WHERE id = #{userId}
+	</update>
+
+	<select id="findPasswordLockMinutesLeft" resultType="java.lang.Integer">
+		SELECT CEIL(TIMESTAMPDIFF(SECOND, NOW(), password_locked_until) / 60)
+		FROM users
+		WHERE id = #{userId}
+			AND password_locked_until &gt; NOW()
+	</select>
+
 	<update id="revokeRefreshTokensOf">
 		UPDATE refresh_tokens
 		SET revoked = 1

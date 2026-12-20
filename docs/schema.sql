@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
 	role varchar(20) NOT NULL DEFAULT 'USER',
 	status varchar(20) NOT NULL DEFAULT 'ACTIVE',
 	token_version int NOT NULL DEFAULT 0,
+	failed_password_count int NOT NULL DEFAULT 0,
+	password_locked_until datetime DEFAULT NULL,
 	created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	PRIMARY KEY (id),

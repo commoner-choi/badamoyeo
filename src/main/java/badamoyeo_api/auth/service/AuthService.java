@@ -1,5 +1,6 @@
 package badamoyeo_api.auth.service;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
@@ -28,23 +29,27 @@ import badamoyeo_api.auth.security.JwtTokenProvider;
 public class AuthService {
 	public static final int MAX_NICKNAME_LENGTH = 40;
 	private static final int MAX_EMAIL_LENGTH = 255;
+	private static final int MAX_PASSWORD_BYTES = 72;
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
 	private static final SecureRandom secureRandom = new SecureRandom();
 
 	private final AuthMapper authMapper;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenProvider jwtTokenProvider;
+	private final PasswordVerifier passwordVerifier;
 	private final long refreshTokenDays;
 
 	public AuthService(
 		AuthMapper authMapper,
 		PasswordEncoder passwordEncoder,
 		JwtTokenProvider jwtTokenProvider,
+		PasswordVerifier passwordVerifier,
 		@Value("${auth.jwt.refresh-token-days}") long refreshTokenDays
 	) {
 		this.authMapper = authMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenProvider = jwtTokenProvider;
+		this.passwordVerifier = passwordVerifier;
 		this.refreshTokenDays = refreshTokenDays;
 	}
 
@@ -78,9 +83,8 @@ public class AuthService {
 		if (!"LOCAL".equals(user.provider()) || user.password() == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소셜 로그인으로 가입한 계정입니다. 소셜 로그인을 이용해 주세요.");
 		}
-		if (!passwordEncoder.matches(normalizedRequest.password(), user.password())) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
-		}
+		passwordVerifier.verify(user.userId(), normalizedRequest.password(), user.password(),
+			warning -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다." + warning));
 
 		return issueTokens(user);
 	}
@@ -188,8 +192,16 @@ public class AuthService {
 		if (request.nickname().trim().length() > MAX_NICKNAME_LENGTH) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "닉네임은 " + MAX_NICKNAME_LENGTH + "자 이하여야 합니다.");
 		}
-		if (request.password().length() < 8) {
+		validateNewPassword(request.password());
+	}
+
+	/** 가입과 비밀번호 변경이 같은 규칙을 쓴다. BCrypt 는 72바이트를 넘으면 예외를 던져 500 이 났다. */
+	public static void validateNewPassword(String password) {
+		if (password.length() < 8) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 8자 이상이어야 합니다.");
+		}
+		if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 너무 깁니다. 영문 72자, 한글 24자 이하로 입력해 주세요.");
 		}
 	}
 
