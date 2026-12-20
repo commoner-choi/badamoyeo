@@ -43,6 +43,9 @@ public interface AuthMapper {
 
 	void increaseTokenVersion(@Param("userId") Long userId);
 
+	/** 비밀번호 찾기로 새 비밀번호를 넣는다. 틀린 횟수와 잠금도 함께 푼다. */
+	int resetPassword(@Param("userId") Long userId, @Param("encodedPassword") String encodedPassword);
+
 	int reservePasswordAttempt(@Param("userId") Long userId, @Param("maxFailures") int maxFailures);
 
 	int findPasswordFailureCount(@Param("userId") Long userId);

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+	"https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="badamoyeo_api.auth.mapper.EmailCodeMapper">
+
+	<update id="supersede">
+		UPDATE email_verification_codes
+		SET used_at = #{now}
+		WHERE email = #{email}
+			AND purpose = #{purpose}
+			AND used_at IS NULL
+	</update>
+
+	<insert id="insert">
+		INSERT INTO email_verification_codes (email, purpose, code_hash, expires_at, created_at)
+		VALUES (#{email}, #{purpose}, #{codeHash}, #{expiresAt}, #{createdAt})
+	</insert>
+
+	<select id="findLatestUnused" resultType="badamoyeo_api.auth.dto.EmailCodeRow">
+		SELECT
+			id,
+			code_hash AS codeHash,
+			expires_at AS expiresAt
+		FROM email_verification_codes
+		WHERE email = #{email}
+			AND purpose = #{purpose}
+			AND used_at IS NULL
+		ORDER BY id DESC
+		LIMIT 1
+	</select>
+
+	<!-- 번호를 비교하기 전에 시도 한 번을 먼저 센다. 한도를 넘었거나 이미 쓰였으면 0 이다. -->
+	<update id="reserveAttempt">
+		UPDATE email_verification_codes
+		SET attempts = attempts + 1
+		WHERE id = #{id}
+			AND used_at IS NULL
+			AND attempts &lt; #{maxAttempts}
+	</update>
+
+	<select id="findState" resultType="badamoyeo_api.auth.dto.EmailCodeState">
+		SELECT
+			attempts,
+			used_at IS NOT NULL AS used
+		FROM email_verification_codes
+		WHERE id = #{id}
+	</select>
+
+	<update id="consume">
+		UPDATE email_verification_codes
+		SET used_at = #{now}
+		WHERE id = #{id}
+			AND used_at IS NULL
+	</update>
+
+	<!-- 쓰였거나(새 번호로 무효가 된 것 포함) 만료된 번호는 다시 쓸 수 없으므로 지운다. 한 번에 limit 건씩 지운다. -->
+	<delete id="deleteFinished">
+		DELETE FROM email_verification_codes
+		WHERE used_at IS NOT NULL OR expires_at &lt;= #{now}
+		LIMIT #{limit}
+	</delete>
+</mapper>

@@ -1,14 +1,11 @@
 package badamoyeo_api.auth.service;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.Sha256;
 import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.dto.AuthUserResponse;
 import badamoyeo_api.auth.dto.LoginRequest;
@@ -42,6 +40,9 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenProvider jwtTokenProvider;
 	private final PasswordVerifier passwordVerifier;
+	private final EmailCodeService emailCodeService;
+	private final EmailCodeThrottle emailCodeThrottle;
+	private final AuthMailSender authMailSender;
 	private final long refreshTokenDays;
 
 	public AuthService(
@@ -49,15 +50,36 @@ public class AuthService {
 		PasswordEncoder passwordEncoder,
 		JwtTokenProvider jwtTokenProvider,
 		PasswordVerifier passwordVerifier,
+		EmailCodeService emailCodeService,
+		EmailCodeThrottle emailCodeThrottle,
+		AuthMailSender authMailSender,
 		@Value("${auth.jwt.refresh-token-days}") long refreshTokenDays
 	) {
 		this.authMapper = authMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenProvider = jwtTokenProvider;
 		this.passwordVerifier = passwordVerifier;
+		this.emailCodeService = emailCodeService;
+		this.emailCodeThrottle = emailCodeThrottle;
+		this.authMailSender = authMailSender;
 		this.refreshTokenDays = refreshTokenDays;
 	}
 
+	/** 가입 인증번호를 메일로 보낸다. 이미 가입한 이메일이면 409 다(가입 화면은 원래 이를 알려 준다). */
+	@Transactional
+	public void requestSignupCode(String email, String clientIp) {
+		String normalizedEmail = validEmail(email);
+		if (authMapper.existsByEmail(normalizedEmail)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입된 이메일입니다.");
+		}
+		emailCodeThrottle.check(EmailCodePurpose.SIGNUP, normalizedEmail, clientIp);
+		authMailSender.sendSignupCode(normalizedEmail, emailCodeService.issue(EmailCodePurpose.SIGNUP, normalizedEmail));
+	}
+
+	/**
+	 * 이메일로 받은 인증번호가 맞아야 가입된다. 남의 이메일로 먼저 가입해 진짜 주인을 막지 못하게 한다.
+	 * 입력값과 중복을 먼저 확인해, 닉네임이 겹친 정도로 인증번호를 쓰지 않게 한다.
+	 */
 	@Transactional
 	public AuthResponse signup(SignupRequest request) {
 		validateSignup(request);
@@ -68,6 +90,7 @@ public class AuthService {
 		if (authMapper.existsByNickname(normalizedRequest.nickname())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
 		}
+		emailCodeService.verifyAndConsume(EmailCodePurpose.SIGNUP, normalizedRequest.email(), request.verificationCode());
 
 		authMapper.insertLocalUser(normalizedRequest, passwordEncoder.encode(normalizedRequest.password()));
 		UserAuthInfo user = authMapper.findByEmail(normalizedRequest.email());
@@ -188,12 +211,7 @@ public class AuthService {
 	 * 비밀번호처럼 느린 해시(BCrypt)는 필요 없고, 같은 입력이면 같은 값이라 WHERE 로 바로 찾을 수 있다.
 	 */
 	static String hash(String refreshToken) {
-		try {
-			byte[] digest = MessageDigest.getInstance("SHA-256").digest(refreshToken.getBytes(StandardCharsets.UTF_8));
-			return HexFormat.of().formatHex(digest);
-		} catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException("SHA-256 을 쓸 수 없습니다.", e);
-		}
+		return Sha256.hex(refreshToken);
 	}
 
 	private String createRefreshToken() {
@@ -206,14 +224,20 @@ public class AuthService {
 		if (request == null || isBlank(request.email()) || isBlank(request.password()) || isBlank(request.nickname())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일, 비밀번호, 닉네임을 모두 입력해 주세요.");
 		}
-		String email = request.email().trim();
-		if (email.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(email).matches()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "올바른 이메일을 입력해 주세요.");
-		}
+		validEmail(request.email());
 		if (request.nickname().trim().length() > MAX_NICKNAME_LENGTH) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "닉네임은 " + MAX_NICKNAME_LENGTH + "자 이하여야 합니다.");
 		}
 		validateNewPassword(request.password());
+	}
+
+	/** 앞뒤 공백을 없앤 이메일. 비었거나 형식이 틀리면 400 이다. */
+	public static String validEmail(String email) {
+		String trimmed = email == null ? "" : email.trim();
+		if (trimmed.isEmpty() || trimmed.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(trimmed).matches()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "올바른 이메일을 입력해 주세요.");
+		}
+		return trimmed;
 	}
 
 	/** 가입과 비밀번호 변경이 같은 규칙을 쓴다. BCrypt 는 72바이트를 넘으면 예외를 던져 500 이 났다. */
@@ -227,7 +251,7 @@ public class AuthService {
 	}
 
 	private SignupRequest normalizeSignupRequest(SignupRequest request) {
-		return new SignupRequest(request.email().trim(), request.password(), request.nickname().trim());
+		return new SignupRequest(request.email().trim(), request.password(), request.nickname().trim(), request.verificationCode());
 	}
 
 	private LoginRequest normalizeLoginRequest(LoginRequest request) {

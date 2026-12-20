@@ -82,8 +82,12 @@ class WithdrawalApiTest extends ApiIntegrationTest {
 	@Test
 	void 탈퇴한_이메일과_닉네임으로_다시_가입할_수_있다() throws Exception {
 		withdraw(signup("탈퇴자"), PASSWORD).andExpect(status().isNoContent());
+		// 같은 이메일로 1분 안에 인증번호를 다시 받을 수는 없으므로 번호를 바로 넣는다.
+		storeCode("SIGNUP", emailOf("탈퇴자"), "123456");
 
-		mockMvc.perform(get("/users/me").header("Authorization", signup("탈퇴자")))
+		String again = postJson("/auth/signup", null, Map.of("email", emailOf("탈퇴자"), "password", PASSWORD,
+			"nickname", "탈퇴자", "verificationCode", "123456")).get("accessToken").asText();
+		mockMvc.perform(get("/users/me").header("Authorization", "Bearer " + again))
 			.andExpect(jsonPath("$.nickname").value("탈퇴자"));
 	}
 

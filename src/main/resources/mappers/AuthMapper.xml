@@ -214,4 +214,14 @@
 		WHERE expires_at &lt;= #{now} OR revoked = 1
 		LIMIT #{limit}
 	</delete>
+
+	<update id="resetPassword">
+		UPDATE users
+		SET password = #{encodedPassword},
+			failed_password_count = 0,
+			password_locked_until = NULL
+		WHERE id = #{userId}
+			AND status = 'ACTIVE'
+			AND provider = 'LOCAL'
+	</update>
 </mapper>
