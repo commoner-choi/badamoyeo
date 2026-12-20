@@ -119,12 +119,13 @@ CREATE TABLE IF NOT EXISTS post_likes (
 CREATE TABLE IF NOT EXISTS refresh_tokens (
 	id bigint NOT NULL AUTO_INCREMENT,
 	user_id bigint NOT NULL,
-	token varchar(500) NOT NULL,
+	-- 토큰 원문이 아니라 SHA-256(hex) 만 저장한다. DB 가 새어도 로그인을 이어 갈 수 없다.
+	token_hash char(64) NOT NULL,
 	expires_at datetime NOT NULL,
 	revoked tinyint(1) NOT NULL DEFAULT '0',
 	created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	PRIMARY KEY (id),
-	UNIQUE KEY uk_refresh_tokens_token (token),
+	UNIQUE KEY uk_refresh_tokens_token_hash (token_hash),
 	KEY fk_refresh_tokens_user (user_id),
 	CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
