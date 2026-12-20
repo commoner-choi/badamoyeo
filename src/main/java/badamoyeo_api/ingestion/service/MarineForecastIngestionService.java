@@ -5,6 +5,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,12 +104,23 @@ public class MarineForecastIngestionService {
 	private IngestionResult ingest(ApiSpec spec, LocalDate requestDate) {
 		String label = spec.experience().apiValue() + "@" + requestDate;
 		int[] savedCount = {0};
+		int[] skippedCount = {0};
 
 		// 블록 하나를 받을 때마다 바로 저장한다. 뒤쪽 블록이 실패해도 여기까지는 이미 커밋되어 남는다.
+		// 저장이 실패한 블록은 건너뛴 줄로 세고 다음 블록을 계속 받는다.
 		BlockFetchOutcome outcome = blockFetcher.fetchAll(
 			(pageNo, numOfRows) -> forecastUri(spec, requestDate, pageNo, numOfRows),
 			label,
-			items -> savedCount[0] += saveItems(spec, items));
+			items -> {
+				List<JsonNode> usable = items.stream().filter(item -> isUsable(spec, item, label)).toList();
+				skippedCount[0] += items.size() - usable.size();
+				try {
+					savedCount[0] += saveItems(spec, usable);
+				} catch (RuntimeException exception) {
+					skippedCount[0] += usable.size();
+					log.error("Skip marine forecast block that failed to save. label={}, rows={}", label, usable.size(), exception);
+				}
+			});
 
 		return new IngestionResult(
 			spec.experience().apiValue(),
@@ -118,18 +130,20 @@ public class MarineForecastIngestionService {
 			outcome.requestCount(),
 			outcome.retryCount(),
 			outcome.splitCount(),
-			outcome.failedRanges());
+			outcome.failedRanges(),
+			skippedCount[0]);
 	}
 
 	private void logSummary(LocalDate requestDate, List<IngestionResult> results) {
 		int totalCount = results.stream().mapToInt(IngestionResult::totalCount).sum();
 		int fetchedCount = results.stream().mapToInt(IngestionResult::fetchedCount).sum();
 		int lostRows = results.stream().mapToInt(IngestionResult::lostRowCount).sum();
+		int skippedRows = results.stream().mapToInt(IngestionResult::skippedCount).sum();
 		long incomplete = results.stream().filter(result -> !result.complete()).count();
 		double coverage = totalCount <= 0 ? 1.0 : (double) fetchedCount / totalCount;
 
-		log.info("Marine forecast ingestion summary. date={}, coverage={}, totalCount={}, fetched={}, lostRows={}, incompleteExperiences={}/{}",
-			requestDate, String.format("%.4f", coverage), totalCount, fetchedCount, lostRows, incomplete, results.size());
+		log.info("Marine forecast ingestion summary. date={}, coverage={}, totalCount={}, fetched={}, lostRows={}, skippedRows={}, incompleteExperiences={}/{}",
+			requestDate, String.format("%.4f", coverage), totalCount, fetchedCount, lostRows, skippedRows, incomplete, results.size());
 
 		for (IngestionResult result : results) {
 			if (!result.complete()) {
@@ -197,6 +211,56 @@ public class MarineForecastIngestionService {
 
 		ingestionMapper.upsertForecasts(forecasts);
 		return forecasts.size();
+	}
+
+	/**
+	 * 저장할 수 없는 줄을 미리 거른다. 한 줄이라도 예외를 던지면 같은 블록의 다른 줄까지 롤백됐다.
+	 * 길이는 spots.name varchar(200), marine_forecasts 의 문자열 컬럼 길이에 맞춘다.
+	 */
+	private boolean isUsable(ApiSpec spec, JsonNode item, String label) {
+		String problem = problemOf(spec, item);
+		if (problem != null) {
+			log.warn("Skip malformed marine forecast row. label={}, problem={}, name={}", label, problem, text(item, spec.nameField()));
+		}
+		return problem == null;
+	}
+
+	private String problemOf(ApiSpec spec, JsonNode item) {
+		String name = text(item, spec.nameField());
+		if (name == null || name.length() > 200) {
+			return "name";
+		}
+		if (!inRange(item, "lat", 90) || !inRange(item, "lot", 180)) {
+			return "coordinates";
+		}
+		String date = text(item, "predcYmd");
+		try {
+			if (date == null) {
+				return "date";
+			}
+			LocalDate.parse(date);
+		} catch (DateTimeParseException exception) {
+			return "date";
+		}
+		if (tooLong(item, "predcNoonSeCd", 20) || tooLong(item, "totalIndex", 30)
+			|| tooLong(item, "weather", 50) || tooLong(item, "tdlvHrCn", 100)) {
+			return "text too long";
+		}
+		return null;
+	}
+
+	private boolean inRange(JsonNode item, String field, int limit) {
+		try {
+			BigDecimal value = decimal(item, field);
+			return value != null && value.abs().compareTo(BigDecimal.valueOf(limit)) <= 0;
+		} catch (NumberFormatException exception) {
+			return false;
+		}
+	}
+
+	private boolean tooLong(JsonNode item, String field, int maxLength) {
+		String value = text(item, field);
+		return value != null && value.length() > maxLength;
 	}
 
 	private SpotUpsertRequest toSpotRequest(ApiSpec spec, JsonNode item) {
