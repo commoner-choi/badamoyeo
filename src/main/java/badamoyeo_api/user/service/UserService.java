@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.upload.service.FileStorageService;
 import badamoyeo_api.upload.service.UnusedImageCleaner;
 import badamoyeo_api.common.ImageUrls;
 import badamoyeo_api.auth.dto.AuthResponse;
@@ -39,10 +40,11 @@ public class UserService {
 	private final PasswordVerifier passwordVerifier;
 	private final UnusedImageCleaner unusedImageCleaner;
 	private final PostListAssembler postListAssembler;
+	private final FileStorageService fileStorageService;
 
 	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
 		WithdrawalService withdrawalService, AuthService authService, PasswordVerifier passwordVerifier,
-		UnusedImageCleaner unusedImageCleaner, PostListAssembler postListAssembler) {
+		UnusedImageCleaner unusedImageCleaner, PostListAssembler postListAssembler, FileStorageService fileStorageService) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
@@ -51,6 +53,7 @@ public class UserService {
 		this.passwordVerifier = passwordVerifier;
 		this.unusedImageCleaner = unusedImageCleaner;
 		this.postListAssembler = postListAssembler;
+		this.fileStorageService = fileStorageService;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -217,7 +220,12 @@ public class UserService {
 		if (ImageUrls.tooLong(request.profileImageUrl())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ImageUrls.TOO_LONG_MESSAGE);
 		}
-		return new UserUpdateRequest(nickname, request.profileImageUrl());
+		// 프로필 사진도 이 서버에 올린 것만 받는다. 소셜 로그인 사진은 가입할 때 따로 저장하고 이 경로를 지나지 않는다.
+		String profileImageUrl = isBlank(request.profileImageUrl())
+			? request.profileImageUrl()
+			: fileStorageService.ownUploadUrl(request.profileImageUrl(), "profiles")
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, ImageUrls.NOT_OWN_UPLOAD_MESSAGE));
+		return new UserUpdateRequest(nickname, profileImageUrl);
 	}
 
 	private boolean isBlank(String value) {
