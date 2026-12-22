@@ -1,5 +1,7 @@
 # Use Case Diagram
 
+> 개발 전에 그린 기획 그림입니다. 활동 배지와 관리자의 리뷰 삭제·관리 화면은 만들지 않았습니다. 실제 기능은 [README](README.md)를 보세요.
+
 ```mermaid
 flowchart LR
     guest["비회원"]

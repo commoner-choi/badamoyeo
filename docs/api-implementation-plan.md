@@ -12,11 +12,7 @@
 
 ## Base URL
 
-The server is configured with:
-
-The server exposes endpoints from the root path without a global context path.
-
-All endpoint paths below are served under `/api`.
+The server exposes endpoints from the root path without a global context path or an `/api` prefix.
 
 ## Auth convention
 
@@ -49,7 +45,10 @@ axios.post("/auth/refresh", {}, { withCredentials: true });
 
 ## Auth endpoints
 
+- `POST /auth/signup/code`
+  - Emails a 6-digit code. Returns `409` if the email is already registered
 - `POST /auth/signup`
+  - Requires `verificationCode` from the email
   - Response body: `accessToken`, `user`
   - Response cookie: `refreshToken`
 - `POST /auth/login`
@@ -62,6 +61,10 @@ axios.post("/auth/refresh", {}, { withCredentials: true });
   - Reads `refreshToken` from cookie, with body fallback for compatibility
   - Revokes the refresh token and expires the cookie
   - Does not require a valid access token
+- `POST /auth/password-reset/code`
+  - Always returns `204`, so the response does not reveal whether the email is registered
+- `POST /auth/password-reset`
+  - Changes the password, revokes other logins, and returns the same response as login
 - `GET /auth/oauth/{provider}`
   - Supported providers: `google`, `kakao`, `naver`
 - `GET /auth/oauth/{provider}/callback`
@@ -101,6 +104,7 @@ Implemented dashboard APIs:
 Implemented spot APIs:
 
 - `GET /spots`
+- `GET /spots/search-summary`
 - `GET /spots/{spotId}`
 - `POST /spots/{spotId}/favorite`
 - `DELETE /spots/{spotId}/favorite`
@@ -129,6 +133,7 @@ If it is omitted, today uses the current half of the day. Spots without that slo
 
 Implemented post APIs:
 
+- `GET /posts`
 - `GET /spots/{spotId}/posts`
 - `POST /spots/{spotId}/posts`
 - `GET /posts/{postId}`
@@ -143,7 +148,7 @@ Post image policy:
 - File extensions: `jpg`, `jpeg`, `png`, `gif`, `webp`
 - File content types: JPEG, PNG, GIF, WebP
 - Max file size: `app.upload.max-file-size-bytes`, default 5 MB
-- Max request size: `spring.servlet.multipart.max-request-size`, default 20 MB
+- Max request size: `spring.servlet.multipart.max-request-size`, default 26 MB (five 5 MB images in one request)
 - Max image count per post: `app.post.max-image-count`, default 5
 
 Implemented comment APIs:
@@ -176,8 +181,8 @@ Post and comment rows stay with empty content because other users' comments and 
 
 `PATCH /users/me/password` requires `currentPassword`, so someone holding an unlocked device cannot take over the account.
 It revokes every refresh token of the user and returns a new access token and refresh token cookie to the device that made the change.
-Other devices must log in again once their access token expires (30 minutes by default).
-An access token issued before withdrawal stays valid until it expires (30 minutes by default).
+It also raises the user's token version, so access tokens held by other devices are rejected with `401` right away.
+Access tokens issued before withdrawal are rejected the same way, because every request checks the user row.
 
 `GET /users/me/favorite-spots` supports:
 
@@ -191,10 +196,3 @@ If `targetDate` is omitted, the API uses the current server date.
 
 Errors are returned as `{"message": "..."}`. The screen shows `message` as is, so it is written in Korean for users.
 Requests without a login return `401`. The cause of a `5xx` is written only to the server log.
-
-## Recommended next steps
-
-1. Update the shared Notion API spec to match the cookie-based auth contract.
-2. Add focused integration tests for auth cookie flow and CORS credentials.
-3. Add deployment docs for required environment variables.
-4. Review production OAuth redirect URLs and frontend callback handling.
