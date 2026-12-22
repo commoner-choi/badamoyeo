@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.DateRange;
 import badamoyeo_api.post.dto.PostListRow;
 import badamoyeo_api.common.ListCursor;
 import badamoyeo_api.upload.service.FileStorageService;
@@ -96,7 +97,7 @@ public class UserService {
 		requireUser(userId);
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		LocalDate date = effectiveTargetDate(targetDate);
+		LocalDate date = DateRange.orToday(targetDate);
 		String normalizedTimeSlot = ForecastTimeSlot.normalize(timeSlot);
 		List<SpotCardRow> rows = userMapper.findMyFavoriteSpots(
 			userId,
@@ -253,10 +254,6 @@ public class UserService {
 
 	private boolean isBlank(String value) {
 		return value == null || value.isBlank();
-	}
-
-	private LocalDate effectiveTargetDate(LocalDate targetDate) {
-		return targetDate == null ? LocalDate.now() : targetDate;
 	}
 
 }

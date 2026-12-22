@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import badamoyeo_api.common.DateRange;
 import badamoyeo_api.common.LikeKeyword;
 import badamoyeo_api.ai.analysis.dto.AiSpotAnalysisResponse;
 import badamoyeo_api.ai.analysis.service.AiSpotAnalysisService;
@@ -42,7 +43,7 @@ public class SpotService {
 	public List<MarkerResponse> findMarkers(String experience, LocalDate targetDate, String timeSlot) {
 		return spotMapper.findMarkers(
 			Experience.from(experience).apiValue(),
-			effectiveTargetDate(targetDate),
+			DateRange.orToday(targetDate),
 			ForecastTimeSlot.normalize(timeSlot)
 		);
 	}
@@ -51,7 +52,7 @@ public class SpotService {
 		String keyword, int page, int pageSize, Double userLat, Double userLng, Long userId) {
 		int currentPage = Math.max(page, 1);
 		int size = Math.min(Math.max(pageSize, 1), 100);
-		LocalDate date = effectiveTargetDate(targetDate);
+		LocalDate date = DateRange.orToday(targetDate);
 		SpotSearchCondition condition = condition(experience, sort, date, timeSlot, region, keyword, size, PageResponse.offset(currentPage, size), userLat, userLng, userId);
 		List<SpotCardResponse> items = attachForecasts(spotMapper.findSpotCards(condition), date);
 		long totalCount = spotMapper.countSpotCards(condition);
@@ -61,7 +62,7 @@ public class SpotService {
 	public List<SpotCardResponse> findTopSpots(String experience, String sort, LocalDate targetDate, String timeSlot, int limit,
 		Double userLat, Double userLng, Long userId) {
 		int size = Math.min(Math.max(limit, 1), 100);
-		LocalDate date = effectiveTargetDate(targetDate);
+		LocalDate date = DateRange.orToday(targetDate);
 		return attachForecasts(
 			spotMapper.findSpotCards(condition(experience, sort, date, timeSlot, null, null, size, 0, userLat, userLng, userId)),
 			date
@@ -69,7 +70,7 @@ public class SpotService {
 	}
 
 	public long countSpots(String experience, LocalDate targetDate) {
-		return spotMapper.countSpotCards(condition(experience, "index", effectiveTargetDate(targetDate), null, null, null, 1, 0, null, null, null));
+		return spotMapper.countSpotCards(condition(experience, "index", DateRange.orToday(targetDate), null, null, null, 1, 0, null, null, null));
 	}
 
 	/** 검색어가 어느 체험에 몇 곳 있는지. 목록 검색은 체험 하나 안에서만 찾기 때문에 화면이 갈 곳을 고르는 데 쓴다. */
@@ -85,7 +86,7 @@ public class SpotService {
 	}
 
 	public SpotDetailResponse findSpotDetail(Long spotId, LocalDate targetDate, Long userId) {
-		LocalDate date = effectiveTargetDate(targetDate);
+		LocalDate date = DateRange.orToday(targetDate);
 		SpotDetailRow detail = spotMapper.findSpotDetail(spotId, date, userId);
 		if (detail == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
@@ -147,6 +148,8 @@ public class SpotService {
 
 	private SpotSearchCondition condition(String experience, String sort, LocalDate targetDate, String timeSlot, String region,
 		String keyword, int limit, int offset, Double userLat, Double userLng, Long userId) {
+		requireCoordinate(userLat, 90);
+		requireCoordinate(userLng, 180);
 		return new SpotSearchCondition(
 			Experience.from(experience).apiValue(),
 			normalizeSort(sort),
@@ -160,6 +163,13 @@ public class SpotService {
 			limit,
 			offset
 		);
+	}
+
+	/** NaN, Infinity 도 숫자로 읽히지만 SQL 에는 넣을 수 없다. NaN 은 모든 비교가 거짓이라 "범위 안인가"를 뒤집어 묻는다. */
+	private static void requireCoordinate(Double value, double max) {
+		if (value != null && !(Math.abs(value) <= max)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "위치가 올바르지 않습니다.");
+		}
 	}
 
 	private String normalizeRegion(String region) {
@@ -177,10 +187,6 @@ public class SpotService {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 정렬입니다: " + sort);
 		}
 		return sort;
-	}
-
-	private LocalDate effectiveTargetDate(LocalDate targetDate) {
-		return targetDate == null ? LocalDate.now() : targetDate;
 	}
 
 	private SpotForecastAiAnalysisResponse toSpotAnalysis(AiSpotAnalysisResponse analysis) {
