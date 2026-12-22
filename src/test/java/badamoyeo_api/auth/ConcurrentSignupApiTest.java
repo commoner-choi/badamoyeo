@@ -69,6 +69,45 @@ class ConcurrentSignupApiTest extends ApiIntegrationTest {
 	}
 
 	@Test
+	void 틀린_인증번호를_동시에_보내도_5번까지만_대입된다() throws Exception {
+		signup("서퍼");
+		String email = emailOf("서퍼");
+		storeCode("PASSWORD_RESET", email, "123456");
+
+		// 여덟 개가 한꺼번에 와도 모두 횟수가 오르기 전 값을 보고 지나가면 안 된다.
+		runAtOnce(i -> mockMvc.perform(post("/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("email", email, "verificationCode", "00000" + i,
+					"newPassword", "new-password-1", "newPasswordConfirm", "new-password-1"))))
+			.andReturn().getResponse());
+
+		assertThat(jdbc.queryForObject("SELECT MAX(attempts) FROM email_verification_codes WHERE purpose = 'PASSWORD_RESET'", Integer.class))
+			.isEqualTo(5);
+		MockHttpServletResponse correct = mockMvc.perform(post("/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("email", email, "verificationCode", "123456",
+					"newPassword", "new-password-1", "newPasswordConfirm", "new-password-1"))))
+			.andReturn().getResponse();
+		assertThat(correct.getStatus()).isEqualTo(400);
+	}
+
+	@Test
+	void 틀린_비밀번호를_동시에_보내도_5번까지만_대입된다() throws Exception {
+		signup("서퍼");
+		String email = emailOf("서퍼");
+
+		List<MockHttpServletResponse> responses = runAtOnce(i -> login(email, "wrong-password-" + i));
+
+		// 다섯 번째로 틀린 요청부터는 429 다.
+		assertThat(responses).filteredOn(r -> r.getStatus() == 401).hasSizeLessThanOrEqualTo(4);
+		assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsOnly(401, 429);
+		assertThat(login(email, PASSWORD).getStatus()).isEqualTo(429);
+	}
+
+	private MockHttpServletResponse login(String email, String password) throws Exception {
+		return mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+			.content(objectMapper.writeValueAsString(Map.of("email", email, "password", password)))).andReturn().getResponse();
+	}
+
+	@Test
 	void 같은_닉네임으로_동시에_바꾸면_하나만_되고_나머지는_409다() throws Exception {
 		List<String> users = new ArrayList<>();
 		for (int i = 0; i < CLICKS; i++) {

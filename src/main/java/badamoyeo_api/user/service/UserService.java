@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.post.dto.PostListRow;
@@ -48,10 +49,12 @@ public class UserService {
 	private final UnusedImageCleaner unusedImageCleaner;
 	private final PostListAssembler postListAssembler;
 	private final FileStorageService fileStorageService;
+	private final TransactionTemplate transactionTemplate;
 
 	public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder, SpotService spotService,
 		WithdrawalService withdrawalService, AuthService authService, PasswordVerifier passwordVerifier,
-		UnusedImageCleaner unusedImageCleaner, PostListAssembler postListAssembler, FileStorageService fileStorageService) {
+		UnusedImageCleaner unusedImageCleaner, PostListAssembler postListAssembler, FileStorageService fileStorageService,
+		TransactionTemplate transactionTemplate) {
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.spotService = spotService;
@@ -61,6 +64,7 @@ public class UserService {
 		this.unusedImageCleaner = unusedImageCleaner;
 		this.postListAssembler = postListAssembler;
 		this.fileStorageService = fileStorageService;
+		this.transactionTemplate = transactionTemplate;
 	}
 
 	public UserProfileResponse findMe(Long userId) {
@@ -138,8 +142,8 @@ public class UserService {
 	 * 로그인된 기기만 손에 넣은 사람이 비밀번호를 바꿔 계정을 가져가지 못하게 현재 비밀번호를 확인한다.
 	 * 바꾼 뒤에는 다른 기기의 로그인을 끊는다. 이 요청에는 경로가 /auth 인 쿠키가 오지 않아
 	 * 지금 기기의 리프레시 토큰을 골라 남길 수 없으므로, 모두 끊고 지금 기기에 새로 준다.
+	 * 비밀번호 확인은 시도 횟수를 따로 커밋하므로 트랜잭션을 열기 전에 한다. 안에서 하면 커넥션을 두 개 쥔다.
 	 */
-	@Transactional
 	public AuthResponse changePassword(Long userId, UserPasswordChangeRequest request) {
 		requireUser(userId);
 		UserSecurityInfo user = requireSecurityInfo(userId);
@@ -159,11 +163,14 @@ public class UserService {
 		// 401 을 받으면 화면은 토큰이 만료된 줄 알고 토큰을 갱신한 뒤 다시 보낸다. 비밀번호가 틀린 것은 400 으로 구분한다.
 		passwordVerifier.verify(userId, request.currentPassword(), user.password(),
 			warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다." + warning));
-		userMapper.updatePassword(userId, passwordEncoder.encode(request.newPassword()));
-		return authService.revokeAllAndIssueTokens(userId);
+		String encodedPassword = passwordEncoder.encode(request.newPassword());
+		return transactionTemplate.execute(status -> {
+			userMapper.updatePassword(userId, encodedPassword);
+			return authService.revokeAllAndIssueTokens(userId);
+		});
 	}
 
-	@Transactional
+	/** 비밀번호를 확인한 뒤 트랜잭션을 연다(changePassword 와 같은 까닭). */
 	public void deleteMe(Long userId, Instant authTime, UserDeleteRequest request) {
 		requireUser(userId);
 		UserSecurityInfo user = requireSecurityInfo(userId);
@@ -180,7 +187,7 @@ public class UserService {
 			passwordVerifier.verify(userId, request.password(), user.password(),
 				warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 일치하지 않습니다." + warning));
 		}
-		withdrawalService.withdraw(userId);
+		transactionTemplate.executeWithoutResult(status -> withdrawalService.withdraw(userId));
 	}
 
 	private static boolean recentlyLoggedIn(Instant authTime) {

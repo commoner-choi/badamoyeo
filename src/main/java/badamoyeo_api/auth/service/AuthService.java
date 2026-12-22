@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.common.Sha256;
@@ -37,7 +38,11 @@ public class AuthService {
 	public static final int MAX_NICKNAME_LENGTH = 40;
 	private static final int MAX_EMAIL_LENGTH = 255;
 	private static final int MAX_PASSWORD_BYTES = 72;
-	private static final Pattern EMAIL_PATTERN = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+	/**
+	 * 눈에 보이는 ASCII 글자만 받는다(! 부터 ~ 까지, @ 제외). users.email 의 정렬 규칙은 악센트를 무시해 vicţim@… 과 victim@… 을
+	 * 같은 계정으로 보지만, 메일 서버에는 서로 다른 주소다.
+	 */
+	private static final Pattern EMAIL_PATTERN = Pattern.compile("[!-?A-~]+@[!-?A-~]+\\.[!-?A-~]+");
 	private static final SecureRandom secureRandom = new SecureRandom();
 	/** 같은 쿠키를 쓰는 여러 탭이 거의 동시에 갱신해도 내보내지 않는 시간. */
 	static final Duration ROTATION_GRACE = Duration.ofSeconds(30);
@@ -50,6 +55,7 @@ public class AuthService {
 	private final EmailCodeService emailCodeService;
 	private final EmailCodeThrottle emailCodeThrottle;
 	private final AuthMailSender authMailSender;
+	private final TransactionTemplate transactionTemplate;
 	private final long refreshTokenDays;
 
 	public AuthService(
@@ -60,6 +66,7 @@ public class AuthService {
 		EmailCodeService emailCodeService,
 		EmailCodeThrottle emailCodeThrottle,
 		AuthMailSender authMailSender,
+		TransactionTemplate transactionTemplate,
 		@Value("${auth.jwt.refresh-token-days}") long refreshTokenDays
 	) {
 		this.authMapper = authMapper;
@@ -69,6 +76,7 @@ public class AuthService {
 		this.emailCodeService = emailCodeService;
 		this.emailCodeThrottle = emailCodeThrottle;
 		this.authMailSender = authMailSender;
+		this.transactionTemplate = transactionTemplate;
 		this.refreshTokenDays = refreshTokenDays;
 	}
 
@@ -86,8 +94,8 @@ public class AuthService {
 	/**
 	 * 이메일로 받은 인증번호가 맞아야 가입된다. 남의 이메일로 먼저 가입해 진짜 주인을 막지 못하게 한다.
 	 * 입력값과 중복을 먼저 확인해, 닉네임이 겹친 정도로 인증번호를 쓰지 않게 한다.
+	 * 인증번호 비교는 트랜잭션 밖에서 하고(EmailCodeService.verify), 번호 사용·회원 저장·토큰 발급만 한 트랜잭션으로 묶는다.
 	 */
-	@Transactional
 	public AuthResponse signup(SignupRequest request) {
 		validateSignup(request);
 		SignupRequest normalizedRequest = normalizeSignupRequest(request);
@@ -97,14 +105,20 @@ public class AuthService {
 		if (authMapper.existsByNickname(normalizedRequest.nickname())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
 		}
-		emailCodeService.verifyAndConsume(EmailCodePurpose.SIGNUP, normalizedRequest.email(), request.verificationCode());
+		Long codeId = emailCodeService.verify(EmailCodePurpose.SIGNUP, normalizedRequest.email(), request.verificationCode());
+		String encodedPassword = passwordEncoder.encode(normalizedRequest.password());
 
-		authMapper.insertLocalUser(normalizedRequest, passwordEncoder.encode(normalizedRequest.password()));
-		UserAuthInfo user = authMapper.findByEmail(normalizedRequest.email());
-		return issueTokens(user);
+		return transactionTemplate.execute(status -> {
+			emailCodeService.consume(codeId);
+			authMapper.insertLocalUser(normalizedRequest, encodedPassword);
+			return issueTokens(authMapper.findByEmail(normalizedRequest.email()));
+		});
 	}
 
-	@Transactional
+	/**
+	 * 트랜잭션으로 묶지 않는다. 시도 횟수는 PasswordVerifier 가 따로 커밋하고, 남는 쓰기는 토큰 저장 한 줄뿐이다.
+	 * 묶으면 요청 하나가 커넥션을 두 개 쥐어, 풀 크기만큼 동시에 로그인할 때 서로를 기다리며 멈춘다.
+	 */
 	public AuthResponse login(LoginRequest request) {
 		if (request == null || isBlank(request.email()) || isBlank(request.password())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일과 비밀번호를 입력해 주세요.");

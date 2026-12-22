@@ -29,21 +29,20 @@
 		LIMIT 1
 	</select>
 
-	<!-- 번호를 비교하기 전에 시도 한 번을 먼저 센다. 한도를 넘었거나 이미 쓰였으면 0 이다. -->
-	<update id="reserveAttempt">
+	<update id="increaseAttempts">
 		UPDATE email_verification_codes
 		SET attempts = attempts + 1
 		WHERE id = #{id}
-			AND used_at IS NULL
-			AND attempts &lt; #{maxAttempts}
 	</update>
 
-	<select id="findState" resultType="badamoyeo_api.auth.dto.EmailCodeState">
+	<!-- 같은 번호에 한꺼번에 온 시도를 줄 세운다. 한도를 보고 횟수를 올릴 때까지 다른 요청은 기다린다. -->
+	<select id="lockState" resultType="badamoyeo_api.auth.dto.EmailCodeState">
 		SELECT
 			attempts,
 			used_at IS NOT NULL AS used
 		FROM email_verification_codes
 		WHERE id = #{id}
+		FOR UPDATE
 	</select>
 
 	<update id="consume">

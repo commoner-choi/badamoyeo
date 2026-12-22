@@ -97,8 +97,10 @@ public abstract class ApiIntegrationTest {
 			.content(objectMapper.writeValueAsString(Map.of("email", email))));
 	}
 
+	/** 이메일에는 한글을 쓸 수 없어 한글 닉네임은 코드로 바꿔 넣는다. */
 	protected String emailOf(String nickname) {
-		return nickname + "." + run + "@example.test";
+		String name = nickname.matches("[A-Za-z0-9]+") ? nickname : "u" + Integer.toHexString(nickname.hashCode());
+		return name + "." + run + "@example.test";
 	}
 
 	protected long createSpot(String name, String region, double lat, double lng) {

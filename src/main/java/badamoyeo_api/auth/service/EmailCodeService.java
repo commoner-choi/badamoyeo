@@ -9,6 +9,8 @@ import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.auth.dto.EmailCodeRow;
@@ -48,10 +50,10 @@ public class EmailCodeService {
 	}
 
 	/**
-	 * 맞으면 번호를 쓴 것으로 표시한다. 바깥 트랜잭션 안에서 부르므로, 뒤 작업(가입 등)이 실패하면 표시도 되돌려져 같은 번호로 다시 할 수 있다.
-	 * 틀린 횟수는 따로 커밋되어 되돌려지지 않는다.
+	 * 번호가 맞는지 보고 그 번호의 id 를 돌려준다. 아직 쓴 것으로 표시하지 않으므로 이어서 consume 을 불러야 한다.
+	 * 틀린 횟수는 새 트랜잭션으로 커밋한다. 바깥 트랜잭션 안에서 부르면 커넥션을 두 개 쥐므로 트랜잭션을 열기 전에 부른다.
 	 */
-	public void verifyAndConsume(EmailCodePurpose purpose, String email, String code) {
+	public Long verify(EmailCodePurpose purpose, String email, String code) {
 		if (code == null || code.isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일 인증번호를 입력해 주세요.");
 		}
@@ -60,19 +62,29 @@ public class EmailCodeService {
 		if (row == null || !row.expiresAt().isAfter(now)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID);
 		}
-		EmailCodeAttemptRecorder.Attempt attempt = attemptRecorder.reserve(row.id(), MAX_ATTEMPTS);
-		if (!attempt.counted()) {
-			// 같은 번호로 보낸 다른 요청이 방금 썼거나, 이미 5번 틀렸다.
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, attempt.used() ? INVALID : TOO_MANY_WRONG);
+		boolean correct = sameHash(row.codeHash(), hash(purpose, email, code.trim()));
+		EmailCodeAttemptRecorder.Attempt attempt = attemptRecorder.record(row.id(), correct, MAX_ATTEMPTS);
+		String rejected = switch (attempt.result()) {
+			case CORRECT -> null;
+			case USED -> INVALID;
+			case EXHAUSTED -> TOO_MANY_WRONG;
+			case WRONG -> attempt.left() > 0
+				? "인증번호가 올바르지 않습니다. %d번 더 틀리면 인증번호를 다시 받아야 합니다.".formatted(attempt.left())
+				: TOO_MANY_WRONG;
+		};
+		if (rejected != null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, rejected);
 		}
-		if (!sameHash(row.codeHash(), hash(purpose, email, code.trim()))) {
-			int left = MAX_ATTEMPTS - attempt.number();
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, left > 0
-				? "인증번호가 올바르지 않습니다. %d번 더 틀리면 인증번호를 다시 받아야 합니다.".formatted(left)
-				: TOO_MANY_WRONG);
-		}
-		if (emailCodeMapper.consume(row.id(), now) == 0) {
-			// 같은 번호로 동시에 보낸 다른 요청이 먼저 썼다.
+		return row.id();
+	}
+
+	/**
+	 * 번호를 쓴 것으로 표시한다. 가입 같은 뒤 작업과 한 트랜잭션에서 불러, 뒤 작업이 실패하면 표시도 되돌려져 같은 번호로 다시 할 수 있게 한다.
+	 * verify 와 사이에 다른 요청이 먼저 썼거나 새 번호를 받았으면 바뀌는 줄이 없어 거절한다.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void consume(Long codeId) {
+		if (emailCodeMapper.consume(codeId, LocalDateTime.now()) == 0) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID);
 		}
 	}
