@@ -24,14 +24,19 @@
 				SELECT mf2.id
 				FROM marine_forecasts mf2
 				WHERE mf2.spot_id = s.id
-				<if test="targetDate != null">
-					AND mf2.forecast_date = #{targetDate}
+				<choose>
+					<when test="targetDate != null">
+						AND mf2.forecast_date = #{targetDate}
+					</when>
+					<otherwise>
+						<!-- 지난 예보는 분석하지 않는다. -->
+						AND mf2.forecast_date &gt;= #{today}
+					</otherwise>
+				</choose>
+				<if test="timeSlot != null">
+					AND mf2.time_slot = #{timeSlot}
 				</if>
 				ORDER BY
-					<if test="targetDate == null">
-						CASE WHEN mf2.forecast_date &gt;= CURRENT_DATE THEN 0 ELSE 1 END,
-						ABS(DATEDIFF(mf2.forecast_date, CURRENT_DATE)),
-					</if>
 					mf2.forecast_date ASC,
 					mf2.time_slot ASC,
 					mf2.id ASC

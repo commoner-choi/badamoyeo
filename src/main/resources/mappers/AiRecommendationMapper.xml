@@ -58,6 +58,21 @@
 		LIMIT #{limit}
 	</select>
 
+	<!-- 예보가 바뀌어 하루 종일 나쁜 곳이 된 추천. 후보를 고르는 조건(findCandidates 의 HAVING)과 같다. -->
+	<delete id="deleteNoLongerRecommendable">
+		DELETE ar
+		FROM ai_spot_recommendations ar
+		WHERE ar.experience = #{experience}
+			AND ar.forecast_date &gt;= #{baseDate}
+			AND NOT EXISTS (
+				SELECT 1
+				FROM marine_forecasts mf
+				WHERE mf.spot_id = ar.spot_id
+					AND mf.forecast_date = ar.forecast_date
+					AND mf.total_index IN ('매우좋음', '좋음', '보통')
+			)
+	</delete>
+
 	<delete id="deleteRecommendations">
 		DELETE FROM ai_spot_recommendations
 		WHERE experience = #{experience}

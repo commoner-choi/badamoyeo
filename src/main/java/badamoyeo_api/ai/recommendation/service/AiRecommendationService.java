@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -55,9 +56,12 @@ public class AiRecommendationService {
 	 *
 	 * <p>AI 가 한 날짜에 잘못 답해도 나머지 날짜는 만든다. 다만 잇달아 실패하면 AI 서버가 문제라고 보고 멈춘다.
 	 * 만들지 못한 날짜는 지문이 그대로 달라서 다음 수집 때 다시 시도한다.
+	 *
+	 * <p>AI 를 부르기 전에 하루 종일 나빠진 곳부터 뺀다. AI 가 실패해 예전 추천을 남기더라도 나쁜 곳은 남지 않는다.
 	 */
 	public void refreshIfChanged(String experience, LocalDate baseDate) {
 		String normalizedExperience = Experience.from(experience).apiValue();
+		recommendationMapper.deleteNoLongerRecommendable(normalizedExperience, baseDate);
 		RuntimeException firstFailure = null;
 		int failuresInRow = 0;
 		for (LocalDate date : recommendationMapper.findRecommendationForecastDates(normalizedExperience, baseDate)) {
@@ -121,10 +125,14 @@ public class AiRecommendationService {
 		});
 	}
 
-	/** 후보 장소(순서 포함)와 시간대별 종합 지수를 SHA-256 으로 줄인다. */
+	/**
+	 * 후보 장소와 시간대별 종합 지수를 SHA-256 으로 줄인다. 순서는 보지 않는다.
+	 * 지수가 같은 후보는 글 수로 줄 세우므로, 순서까지 보면 글 하나에도 AI 를 다시 부른다.
+	 */
 	static String fingerprint(List<AiRecommendationCandidate> candidates) {
 		StringBuilder source = new StringBuilder();
-		for (AiRecommendationCandidate candidate : candidates) {
+		for (AiRecommendationCandidate candidate : candidates.stream()
+			.sorted(Comparator.comparing(AiRecommendationCandidate::spotId)).toList()) {
 			source.append(candidate.spotId()).append(':');
 			List<String> slots = new ArrayList<>();
 			if (candidate.forecasts() != null) {
@@ -161,7 +169,7 @@ public class AiRecommendationService {
 
 		return generated.stream()
 			.peek(item -> validateItem(item, requiredCount, candidatesById, spotIds, ranks))
-			.sorted(java.util.Comparator.comparingInt(AiRecommendationItem::rank))
+			.sorted(Comparator.comparingInt(AiRecommendationItem::rank))
 			.map(item -> new AiRecommendationSaveRequest(
 				experience,
 				forecastDate,

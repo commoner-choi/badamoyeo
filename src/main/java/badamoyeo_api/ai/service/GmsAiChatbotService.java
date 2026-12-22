@@ -30,12 +30,20 @@ public class GmsAiChatbotService implements ChatbotService {
 		"낚시", "서핑", "물때", "파고", "수온", "풍속", "날씨", "예보", "파도", "조류",
 		"제주", "부산", "강원", "강릉", "양양", "속초", "인천", "충남", "태안", "보령",
 		"전남", "신안", "무안", "완도", "여수", "통영", "거제", "울릉", "포항", "울진",
-		"동해", "서해", "남해"
+		"동해", "서해", "남해", "수영", "물놀이", "스노클링"
 	);
 	private static final List<String> OUT_OF_SCOPE_KEYWORDS = List.of(
 		"c언어", "c 언어", "java", "자바", "python", "파이썬", "javascript", "자바스크립트",
 		"코딩", "프로그래밍", "알고리즘", "sql", "html", "css", "코드", "컴파일",
-		"주식", "코인", "투자", "수학", "영어", "번역", "역사", "요리", "점심", "저녁"
+		"주식", "코인", "투자", "수학", "영어", "번역", "역사", "요리"
+	);
+	private static final Map<String, String> EXPERIENCE_LABELS = Map.of(
+		"seaTravel", "바다 여행",
+		"swimming", "해수욕",
+		"mudflat", "갯벌 체험",
+		"scuba", "스쿠버다이빙",
+		"fishing", "낚시",
+		"surfing", "서핑"
 	);
 	private static final Map<String, String> METRIC_LABELS = Map.ofEntries(
 		Map.entry("airTemperature", "기온"),
@@ -78,7 +86,8 @@ public class GmsAiChatbotService implements ChatbotService {
 
 		[질문 처리]
 		1. 일반적인 준비물, 체험 방법, 안전수칙 질문은 알고 있는 범위에서 바로 답하세요.
-		2. 답변에 꼭 필요한 지역이나 체험 종류가 없으면 추측하지 말고 한 번에 한 가지만 짧게 물으세요.
+		2. 이전 대화는 전달되지 않으므로 되묻지 마세요. 장소를 묻는데 지역이나 체험 종류를
+		   말하지 않았으면 빈 문자열로 두고 조회하세요.
 		3. 장소 추천·비추천, 특정 지역·장소의 상태나 예보를 묻는 질문은
 		   반드시 searchMarineSpots로 바다모여 DB를 먼저 조회하세요.
 		4. 좋은 곳과 피할 곳을 함께 요청하면 best와 worst를 각각 조회하세요.
@@ -86,31 +95,19 @@ public class GmsAiChatbotService implements ChatbotService {
 		5. 사용자가 지정한 날짜는 targetDate에 YYYY-MM-DD로 전달하세요.
 		   오늘·내일·주말은 입력에 제공된 서버 기준 오늘 날짜로 계산하고,
 		   날짜를 지정하지 않은 경우에만 빈 문자열을 전달하세요.
+		6. 오전이나 오후를 말했으면 timeSlot에 전달하고, 말하지 않았으면 빈 문자열을 전달하세요.
+		7. 바다와 해양 레저에 관련 없는 요청에는 답하지 말고 다음 문장만 쓰세요.
+		   '%s'
 
-		[DB 답변 규칙]
-		- 함수가 반환한 장소명, 날짜, 시간대, 종합지수, 날씨, 물때, 세부 지표만 사용하세요.
+		[조회 규칙]
+		- 장소와 예보 답변은 서버가 조회 결과로 만듭니다. 함수를 호출할 때는 다른 글을 쓰지 마세요.
 		- DB에 없는 장소, 수치, 시설, 교통, 운영시간을 추측하거나 만들지 마세요.
-		- 결과가 없으면 '조건에 맞는 예보 데이터를 찾지 못했어요.'라고 말하세요.
-		  지역 또는 체험 종류가 빠진 경우에만 필요한 정보 하나를 짧게 물으세요.
-		- 기준 날짜는 결론에 한 번만 밝히고, 장소는 중요도순 최대 2곳만 안내하세요.
-		- 각 장소는 '장소명(시간대) — 종합지수. 판단 이유' 형식의 한 줄로 쓰세요.
-		- 판단 이유에는 해당 체험과 관련 있는 실제 지표를 가능하면 2개 사용하고,
-		  수치만 나열하지 말고 그 조건이 체험에 왜 유리하거나 불리한지 친절히 설명하세요.
-		- 지표의 의미를 확실히 판단할 수 없으면 과장하지 말고 관찰된 수치만 안내하세요.
-		- '매우좋음'과 '좋음'만 추천으로 표현하세요.
-		- '보통'은 조건부 방문 가능으로만 표현하세요.
-		- '나쁨'과 '매우나쁨'은 추천하지 말고 피해야 할 이유로만 설명하세요.
-		- best는 상대 정렬일 뿐이므로 종합지수를 확인한 뒤 추천 여부를 판단하세요.
-		- 결과가 모두 '나쁨' 또는 '매우나쁨'이면
-		  '해당 날짜에는 추천할 장소가 없습니다.'로 시작하세요.
-		- 종합지수가 '나쁨' 또는 '매우나쁨'인 장소에는 '추천', '적합',
-		  '도전 가능', '수련 가능' 같은 긍정 표현을 어떤 경우에도 사용하지 마세요.
 
 		[안전]
 		- 안전을 보장하거나 실시간 상태를 알고 있는 것처럼 말하지 마세요.
 		- 장소·예보 답변의 마지막에는 '방문 전 최신 예보와 현장 통제를 확인하세요.'를 한 번만 쓰세요.
 		- 안전 질문에는 구명조끼 착용과 현장 안전수칙 준수를 우선 안내하세요.
-		""";
+		""".formatted(OUT_OF_SCOPE_RESPONSE);
 
 	private final GmsResponsesClient responsesClient;
 	private final SpotRecommendationTools spotRecommendationTools;
@@ -149,6 +146,10 @@ public class GmsAiChatbotService implements ChatbotService {
 		return new ChatCompletionResponse(normalizeForChatBubble(content), Instant.now());
 	}
 
+	/**
+	 * 분명히 다른 분야인 질문만 AI 를 부르지 않고 거른다. 나머지는 프롬프트가 거절한다.
+	 * 전에는 등록한 낱말이 없고 12자가 넘으면 모두 걸러, "내일 해운대에서 수영해도 될까?"도 거절했다.
+	 */
 	private boolean isOutOfScope(String message) {
 		if (message.isBlank()) {
 			return true;
@@ -157,11 +158,7 @@ public class GmsAiChatbotService implements ChatbotService {
 		String normalized = message.toLowerCase().replaceAll("\\s+", " ");
 		boolean inScope = IN_SCOPE_KEYWORDS.stream().anyMatch(normalized::contains);
 		boolean explicitlyOutOfScope = OUT_OF_SCOPE_KEYWORDS.stream().anyMatch(normalized::contains);
-		if (explicitlyOutOfScope && !inScope) {
-			return true;
-		}
-
-		return !inScope && normalized.length() > 12;
+		return explicitlyOutOfScope && !inScope;
 	}
 
 	private String normalizeForChatBubble(String content) {
@@ -219,6 +216,7 @@ public class GmsAiChatbotService implements ChatbotService {
 					arguments.path("region").asText(""),
 					arguments.path("keyword").asText(""),
 					arguments.path("targetDate").asText(""),
+					arguments.path("timeSlot").asText(""),
 					arguments.path("sort").asText("best"),
 					Math.min(arguments.path("limit").asInt(2), 2)
 				);
@@ -290,7 +288,9 @@ public class GmsAiChatbotService implements ChatbotService {
 
 	private String line(AiSpotSearchResult item) {
 		String date = item.forecastDate() == null ? "" : item.forecastDate().format(FORECAST_DATE) + " ";
-		return "- " + item.spotName() + "(" + date + blankToDefault(item.timeSlot(), "예보") + ") - "
+		// 체험을 말하지 않은 질문에는 여러 체험의 장소가 섞여 나온다. 같은 해변도 낚시와 서핑의 지수가 다르다.
+		String experience = EXPERIENCE_LABELS.getOrDefault(item.experience(), "");
+		return "- " + item.spotName() + "(" + (experience.isEmpty() ? "" : experience + ", ") + date + blankToDefault(item.timeSlot(), "예보") + ") - "
 			+ blankToDefault(item.totalIndex(), "지수 정보 없음") + ". " + reason(item);
 	}
 
@@ -368,6 +368,11 @@ public class GmsAiChatbotService implements ChatbotService {
 			"type", "string",
 			"description", "사용자가 요청한 예보 날짜(YYYY-MM-DD). 날짜를 지정하지 않았으면 빈 문자열"
 		));
+		properties.put("timeSlot", Map.of(
+			"type", "string",
+			"enum", List.of("", "오전", "오후"),
+			"description", "사용자가 말한 시간대. 말하지 않았으면 빈 문자열"
+		));
 		properties.put("sort", Map.of(
 			"type", "string",
 			"enum", List.of("best", "worst", "community"),
@@ -383,12 +388,12 @@ public class GmsAiChatbotService implements ChatbotService {
 		return Map.of(
 			"type", "function",
 			"name", TOOL_NAME,
-			"description", "바다모여 DB에서 지정 날짜 또는 날짜 미지정 시 오늘과 가장 가까운 해양 예보를 검색한다.",
+			"description", "바다모여 DB에서 지정 날짜 또는 날짜 미지정 시 오늘부터 가장 가까운 날의 해양 예보를 검색한다.",
 			"strict", true,
 			"parameters", Map.of(
 				"type", "object",
 				"properties", properties,
-				"required", List.of("experience", "region", "keyword", "targetDate", "sort", "limit"),
+				"required", List.of("experience", "region", "keyword", "targetDate", "timeSlot", "sort", "limit"),
 				"additionalProperties", false
 			)
 		);

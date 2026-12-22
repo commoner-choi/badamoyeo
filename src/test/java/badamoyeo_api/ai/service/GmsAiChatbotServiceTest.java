@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -82,7 +84,7 @@ class GmsAiChatbotServiceTest {
 			}
 			""");
 		when(responsesClient.execute(any())).thenReturn(response);
-		when(spotRecommendationTools.searchMarineSpots("surfing", "제주", "", "2026-06-29", "best", 2))
+		when(spotRecommendationTools.searchMarineSpots("surfing", "제주", "", "2026-06-29", "", "best", 2))
 			.thenReturn(List.of(new AiSpotSearchResult(
 				1L,
 				"중문색달해수욕장",
@@ -99,7 +101,7 @@ class GmsAiChatbotServiceTest {
 
 		String content = service.complete("제주 서핑 추천해줘").content();
 
-		assertThat(content).contains("추천할 만한 장소입니다.", "중문색달해수욕장(6월 29일 오전)");
+		assertThat(content).contains("추천할 만한 장소입니다.", "중문색달해수욕장(서핑, 6월 29일 오전)");
 		assertThat(content).contains("파고 1.2m");
 		assertThat(content).doesNotContain("waveHeight");
 		verify(responsesClient, never()).outputText(any());
@@ -157,8 +159,8 @@ class GmsAiChatbotServiceTest {
 			  {"type":"function_call","name":"searchMarineSpots","arguments":"{\\"experience\\":\\"surfing\\",\\"region\\":\\"부산\\",\\"sort\\":\\"best\\"}"}
 			]}
 			"""));
-		when(spotRecommendationTools.searchMarineSpots("surfing", "제주", "", "", "best", 2)).thenReturn(List.of(spot("중문해변", "좋음")));
-		when(spotRecommendationTools.searchMarineSpots("surfing", "부산", "", "", "best", 2)).thenReturn(List.of(spot("송정해변", "나쁨")));
+		when(spotRecommendationTools.searchMarineSpots("surfing", "제주", "", "", "", "best", 2)).thenReturn(List.of(spot("중문해변", "좋음")));
+		when(spotRecommendationTools.searchMarineSpots("surfing", "부산", "", "", "", "best", 2)).thenReturn(List.of(spot("송정해변", "나쁨")));
 
 		assertThat(service.complete("제주랑 부산 중 서핑하기 좋은 곳은?").content())
 			.containsSubsequence("추천할 만한 장소입니다.", "중문해변", "추천할 만큼 지수가 좋지는 않은 장소입니다.", "송정해변")
@@ -178,11 +180,22 @@ class GmsAiChatbotServiceTest {
 	}
 
 	private void found(String sort, AiSpotSearchResult... spots) {
-		when(spotRecommendationTools.searchMarineSpots("surfing", "제주", "", "2026-06-29", sort, 2)).thenReturn(List.of(spots));
+		when(spotRecommendationTools.searchMarineSpots("surfing", "제주", "", "2026-06-29", "", sort, 2)).thenReturn(List.of(spots));
 	}
 
 	private static AiSpotSearchResult spot(String name, String totalIndex) {
 		return new AiSpotSearchResult(1L, name, "surfing", "제주", LocalDate.of(2026, 6, 29), "오전", totalIndex,
 			"맑음", null, 3, Map.of("waveHeight", 1.2));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"내일 해운대에서 수영해도 될까?", "구명조끼는 어떤 걸 골라야 하나요?", "아이들이랑 주말에 갈 만한 곳 추천해줘", "오늘 저녁 해운대 어때?"})
+	void 바다_낱말이_없는_긴_질문도_AI에게_묻는다(String question) throws Exception {
+		// 전에는 등록한 낱말이 없고 12자가 넘으면 AI 에게 묻지도 않고 "바다 관련 질문만"이라고 답했다.
+		JsonNode response = new ObjectMapper().readTree("{\"output\":[]}");
+		when(responsesClient.execute(any())).thenReturn(response);
+		when(responsesClient.outputText(response)).thenReturn("답변");
+
+		assertThat(service.complete(question).content()).isEqualTo("답변");
 	}
 }

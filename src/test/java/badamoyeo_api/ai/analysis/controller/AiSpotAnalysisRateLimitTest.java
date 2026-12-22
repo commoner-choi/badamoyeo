@@ -57,11 +57,11 @@ class AiSpotAnalysisRateLimitTest {
 	@BeforeEach
 	void setUp() {
 		// 장소마다 예보 id 가 다르고, CACHED_SPOT 만 분석이 저장돼 있다.
-		when(mapper.findSource(anyLong(), any())).thenAnswer(call -> source(call.getArgument(0)));
+		when(mapper.findSource(anyLong(), any(), any(), any())).thenAnswer(call -> source(call.getArgument(0)));
 		when(mapper.findAnalysis(CACHED_SPOT * 10)).thenReturn(new AiSpotAnalysisRow(
 			CACHED_SPOT, CACHED_SPOT * 10, "surfing", "중문", LocalDate.of(2026, 6, 23), "오전", "좋음",
 			true, "파고가 안정적입니다.", UPDATED_AT, UPDATED_AT));
-		when(generator.generate(any())).thenReturn(new AiSpotAnalysisContent(true, "파고가 안정적입니다."));
+		when(generator.generate(any())).thenReturn(new AiSpotAnalysisContent("파고가 안정적입니다."));
 	}
 
 	@Test

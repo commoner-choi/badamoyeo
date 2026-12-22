@@ -18,10 +18,9 @@ public class GmsAiSpotAnalysisGenerator implements AiSpotAnalysisGenerator {
 		당신은 바다모여의 해양 레저 장소 분석가입니다.
 		제공된 DB 데이터만 사용하고 시설, 교통, 운영시간 또는 수치를 추측하지 마세요.
 		종합지수와 체험별 지표를 함께 분석하되 안전을 보장한다고 표현하지 마세요.
-		recommended는 종합지수가 '매우좋음' 또는 '좋음'일 때만 true로 판단하세요.
-		'보통'은 조건부 가능, '나쁨'과 '매우나쁨'은 false로 판단하세요.
+		추천 여부는 종합지수로 이미 정했습니다. 그 판단을 뒤집지 말고 이유만 쓰세요.
 		recommendationReason은 실제 지표를 1~2개 사용해 한국어 1문장, 120자 이내로 작성하세요.
-		반드시 {"recommended":true,"recommendationReason":"이유"} 형태의 JSON만 반환하세요.
+		반드시 {"recommendationReason":"이유"} 형태의 JSON만 반환하세요.
 		""";
 
 	private final GmsResponsesClient responsesClient;
@@ -46,10 +45,10 @@ public class GmsAiSpotAnalysisGenerator implements AiSpotAnalysisGenerator {
 				SYSTEM_PROMPT,
 				"""
 					다음 장소의 해당 예보를 분석하세요.
-					recommended는 이 체험을 위해 방문을 추천할 수 있는 데이터인지 판단한 값입니다.
+					추천 여부: %s
 
 					%s
-					""".formatted(objectMapper.writeValueAsString(source)),
+					""".formatted(source.recommended() ? "추천" : "추천하지 않음", objectMapper.writeValueAsString(source)),
 				800,
 				AiSpotAnalysisContent.class
 			);

@@ -36,10 +36,11 @@ public class AiSpotAnalysisController {
 		HttpServletRequest httpRequest,
 		@PathVariable Long spotId,
 		@RequestParam(required = false)
-		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate
+		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
+		@RequestParam(required = false) String timeSlot
 	) {
 		String clientKey = AiRateLimitConfig.clientKey(authUser, httpRequest);
-		return analysisService.findOrCreate(spotId, targetDate, () ->
+		return analysisService.findOrCreate(spotId, targetDate, timeSlot, () ->
 			analysisRateLimiter.tryAcquire(clientKey).ifPresent(retryAfter -> {
 				throw new TooManyRequestsException("AI 분석을 너무 자주 요청했습니다. 잠시 후 다시 시도해 주세요.", retryAfter);
 			}));
