@@ -235,42 +235,63 @@ public class GmsAiChatbotService implements ChatbotService {
 		return outputs;
 	}
 
+	/**
+	 * 조회 종류마다 머리말을 따로 붙인다. 좋은 곳과 피할 곳을 한 목록으로 합치면
+	 * 가장 좋은 곳이 "피하는 편이 좋은 장소" 아래에 놓인다.
+	 */
 	private String formatToolAnswer(List<ToolSearchResult> toolResults) {
-		List<AiSpotSearchResult> items = toolResults.stream()
-			.flatMap(result -> result.items().stream())
-			.limit(2)
-			.toList();
-		if (items.isEmpty()) {
+		int perSearch = toolResults.size() > 1 ? 1 : 2;
+		Map<String, List<AiSpotSearchResult>> sections = new LinkedHashMap<>();
+		for (ToolSearchResult result : toolResults) {
+			if (result.items().isEmpty()) {
+				continue;
+			}
+			// best·worst는 상대 순서일 뿐이라, 지수가 실제로 좋거나 나쁜 곳만 추천·비추천으로 부른다.
+			List<AiSpotSearchResult> matching = result.items().stream()
+				.filter(item -> matches(result.sort(), item))
+				.toList();
+			List<AiSpotSearchResult> shown = matching.isEmpty() ? result.items() : matching;
+			// 두 지역을 견줘 물으면 같은 조회가 두 번 온다. 한쪽을 추천하면서 "추천할 장소가 없다"고 하지 않는다.
+			boolean matchedSomewhere = toolResults.stream()
+				.filter(other -> other.sort().equals(result.sort()))
+				.anyMatch(other -> other.items().stream().anyMatch(item -> matches(result.sort(), item)));
+			sections.computeIfAbsent(heading(result.sort(), !matching.isEmpty(), matchedSomewhere), key -> new ArrayList<>())
+				.addAll(shown.stream().limit(perSearch).toList());
+		}
+		if (sections.isEmpty()) {
 			return "조건에 맞는 예보 데이터를 찾지 못했어요.";
 		}
 
-		boolean recommendationRequest = toolResults.stream().noneMatch(result -> "worst".equals(result.sort()));
 		StringBuilder answer = new StringBuilder();
-		if (recommendationRequest && items.stream().noneMatch(this::isRecommended)) {
-			answer.append("해당 날짜에는 추천할 장소가 없습니다.");
-		} else if (recommendationRequest) {
-			answer.append("추천할 만한 장소입니다.");
-		} else {
-			answer.append("피하는 편이 좋은 장소입니다.");
-		}
-
-		for (AiSpotSearchResult item : items) {
-			answer.append("\n- ")
-				.append(item.spotName())
-				.append("(")
-				.append(item.forecastDate() == null ? "" : item.forecastDate().format(FORECAST_DATE) + " ")
-				.append(blankToDefault(item.timeSlot(), "예보"))
-				.append(") - ")
-				.append(blankToDefault(item.totalIndex(), "지수 정보 없음"))
-				.append(". ")
-				.append(reason(item));
-		}
-		answer.append("\n방문 전 최신 예보와 현장 통제를 확인하세요.");
-		return answer.toString();
+		sections.forEach((heading, items) -> {
+			answer.append(heading).append('\n');
+			items.forEach(item -> answer.append(line(item)).append('\n'));
+		});
+		return answer.append("방문 전 최신 예보와 현장 통제를 확인하세요.").toString();
 	}
 
-	private boolean isRecommended(AiSpotSearchResult item) {
-		return "매우좋음".equals(item.totalIndex()) || "좋음".equals(item.totalIndex());
+	private boolean matches(String sort, AiSpotSearchResult item) {
+		return switch (sort) {
+			case "worst" -> "나쁨".equals(item.totalIndex()) || "매우나쁨".equals(item.totalIndex());
+			case "community" -> true;
+			default -> "매우좋음".equals(item.totalIndex()) || "좋음".equals(item.totalIndex());
+		};
+	}
+
+	private String heading(String sort, boolean matched, boolean matchedSomewhere) {
+		return switch (sort) {
+			case "worst" -> matched ? "피하는 편이 좋은 장소입니다."
+				: matchedSomewhere ? "피해야 할 만큼 지수가 나쁘지는 않은 장소입니다." : "피해야 할 만큼 지수가 나쁜 장소는 없습니다.";
+			case "community" -> "게시글이 많은 장소입니다.";
+			default -> matched ? "추천할 만한 장소입니다."
+				: matchedSomewhere ? "추천할 만큼 지수가 좋지는 않은 장소입니다." : "해당 날짜에는 추천할 장소가 없습니다.";
+		};
+	}
+
+	private String line(AiSpotSearchResult item) {
+		String date = item.forecastDate() == null ? "" : item.forecastDate().format(FORECAST_DATE) + " ";
+		return "- " + item.spotName() + "(" + date + blankToDefault(item.timeSlot(), "예보") + ") - "
+			+ blankToDefault(item.totalIndex(), "지수 정보 없음") + ". " + reason(item);
 	}
 
 	private String reason(AiSpotSearchResult item) {
