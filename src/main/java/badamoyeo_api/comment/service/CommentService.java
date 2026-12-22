@@ -58,7 +58,7 @@ public class CommentService {
 	@Transactional
 	public CommentResponse createComment(Long postId, Long userId, CommentCreateRequest request) {
 		validateContent(request == null ? null : request.content());
-		if (!commentMapper.existsActivePost(postId)) {
+		if (commentMapper.lockActivePost(postId) == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다.");
 		}
 

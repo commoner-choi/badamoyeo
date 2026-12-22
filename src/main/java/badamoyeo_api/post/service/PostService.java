@@ -75,7 +75,7 @@ public class PostService {
 		validatePostRequest(request);
 		PostCreateRequest normalized = normalizeCreateRequest(request);
 		PostCreateRequest normalizedRequest = new PostCreateRequest(normalized.title(), normalized.content(), ownImageUrls(normalized.imageUrls()));
-		if (!postMapper.existsActiveSpot(spotId)) {
+		if (postMapper.lockActiveSpot(spotId) == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
 		}
 

@@ -2,13 +2,13 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	"https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="badamoyeo_api.post.mapper.PostMapper">
-	<select id="existsActiveSpot" resultType="boolean">
-		SELECT EXISTS (
-			SELECT 1
-			FROM spots
-			WHERE id = #{spotId}
-				AND active = 1
-		)
+	<!-- 장소 줄을 먼저 배타 잠금으로 잡는다. 안 잡으면 글을 넣을 때 외래키 확인이 공유 잠금을 걸고, 이어 글 수를 올리다 서로 기다린다. -->
+	<select id="lockActiveSpot" resultType="long">
+		SELECT id
+		FROM spots
+		WHERE id = #{spotId}
+			AND active = 1
+		FOR UPDATE
 	</select>
 
 	<insert id="insertPost" parameterType="badamoyeo_api.post.dto.PostInsertCommand"

@@ -5,7 +5,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface PostLikeMapper {
-	boolean existsActivePost(@Param("postId") Long postId);
+	/** 있으면 id, 없으면 null. 트랜잭션이 끝날 때까지 그 줄을 잠근다. */
+	Long lockActivePost(@Param("postId") Long postId);
 
 	int insertLike(@Param("postId") Long postId, @Param("userId") Long userId);
 
