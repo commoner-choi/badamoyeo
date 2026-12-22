@@ -92,7 +92,10 @@ Admin ingestion endpoints are protected with `ROLE_ADMIN`:
 POST /admin/ingest/marine-forecasts
 ```
 
-Scheduled ingestion and startup ingestion call the ingestion service internally and do not depend on the admin HTTP endpoint.
+The role is read from the user row on every request, not from the access token, so granting or revoking `ADMIN` takes effect immediately.
+It returns `409` while another ingestion (scheduled or manual) is running, and refreshes AI recommendations in the background after responding.
+
+Scheduled ingestion, startup ingestion, and the admin endpoint share one job (`MarineForecastIngestionJob`), so they never overlap on one server.
 
 ## Marine experience APIs
 
@@ -123,6 +126,7 @@ Sort values:
 - `index`
 - `community`
 - `nearby`
+- `ai`: stored AI recommendations only. The list is empty when no spot is worth recommending that day
 
 `GET /dashboard` and `GET /spots` accept an optional `timeSlot` (`오전`, `오후`, `일`) that decides which forecast ranks the spots.
 If it is omitted, today uses the current half of the day. Spots without that slot are still listed.
@@ -195,4 +199,4 @@ If `targetDate` is omitted, the API uses the current server date.
 ## Error responses
 
 Errors are returned as `{"message": "..."}`. The screen shows `message` as is, so it is written in Korean for users.
-Requests without a login return `401`. The cause of a `5xx` is written only to the server log.
+Requests without a login return `401`, and requests without the required role return `403`. The cause of a `5xx` is written only to the server log.

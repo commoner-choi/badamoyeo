@@ -690,7 +690,7 @@
                   "key": "images",
                   "type": "file",
                   "uuid": "9cc44f72-5e67-43da-a840-ed69f7ee9b19",
-                  "src": "/Users/choi/Downloads/줌_배경화면/202110291540080554_d.jpg"
+                  "src": []
                 }
               ]
             },
@@ -704,7 +704,7 @@
                 "images"
               ]
             },
-            "description": "게시글 작성 전 이미지를 업로드하고 imageUrls를 반환합니다.\n\n이 API는 이미지 파일을 스토리지에 업로드만 하며, DB에 post_images row를 생성하지 않습니다.  \npost_images 저장은 게시글 작성/수정 API에서 imageUrls를 전달받아 처리합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request\n\nContent-Type: multipart/form-data\n\n## Form Data\n\n- images: 업로드할 이미지 파일 목록\n    \n\n## Response\n\n- imageUrls: 업로드된 이미지 URL 목록\n    \n\n## 제한\n\n- 허용 확장자: jpg, jpeg, png, gif, webp\n    \n- 파일당 최대 5MB\n    \n- 요청 전체 최대 20MB\n    \n- 게시글당 이미지 최대 5장\n    \n\n## Error\n\n- 400 Bad Request: 파일 형식 오류, 파일 크기 초과, 이미지 개수 초과\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음"
+            "description": "게시글 작성 전 이미지를 업로드하고 imageUrls를 반환합니다.\n\n이 API는 이미지 파일을 스토리지에 업로드만 하며, DB에 post_images row를 생성하지 않습니다.  \npost_images 저장은 게시글 작성/수정 API에서 imageUrls를 전달받아 처리합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request\n\nContent-Type: multipart/form-data\n\n## Form Data\n\n- images: 업로드할 이미지 파일 목록\n    \n\n## Response\n\n- imageUrls: 업로드된 이미지 URL 목록\n    \n\n## 제한\n\n- 허용 확장자: jpg, jpeg, png, gif, webp\n    \n- 파일당 최대 5MB\n    \n- 요청 전체 최대 26MB\n    \n- 게시글당 이미지 최대 5장\n    \n\n## Error\n\n- 400 Bad Request: 파일 형식 오류, 파일 크기 초과, 이미지 개수 초과\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음"
           },
           "response": []
         },
@@ -1024,7 +1024,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nickname\": \"수정된닉네임\",\n  \"profileImageUrl\": \"https://example.com/profile.png\"\n}",
+              "raw": "{\n  \"nickname\": \"수정된닉네임\",\n  \"profileImageUrl\": \"/uploads/profiles/example.jpg\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1041,7 +1041,7 @@
                 "me"
               ]
             },
-            "description": "로그인한 사용자의 닉네임 또는 프로필 이미지를 수정합니다.\n\n마이페이지 프로필 수정 화면에서 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request Body\n\n- nickname: 변경할 닉네임\n    \n- profileImageUrl: 변경할 프로필 이미지 URL\n    \n\n## Response\n\n- userId: 사용자 ID\n    \n- email: 이메일\n    \n- nickname: 수정된 닉네임\n    \n- profileImageUrl: 수정된 프로필 이미지 URL\n    \n- provider: 가입 방식\n    \n- createdAt: 가입 일시\n    \n\n## Error\n\n- 400 Bad Request: 요청 값 검증 실패(값이 없는 경우 포함)\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음\n    \n- 409 Conflict: 닉네임 중복"
+            "description": "로그인한 사용자의 닉네임 또는 프로필 이미지를 수정합니다.\n\n마이페이지 프로필 수정 화면에서 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request Body\n\n- nickname: 변경할 닉네임\n    \n- profileImageUrl: 프로필 이미지 업로드 API가 돌려준 주소. 다른 사이트의 주소는 400으로 거절합니다.\n    \n\n## Response\n\n- userId: 사용자 ID\n    \n- email: 이메일\n    \n- nickname: 수정된 닉네임\n    \n- profileImageUrl: 수정된 프로필 이미지 URL\n    \n- provider: 가입 방식\n    \n- createdAt: 가입 일시\n    \n\n## Error\n\n- 400 Bad Request: 요청 값 검증 실패(값이 없는 경우 포함)\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음\n    \n- 409 Conflict: 닉네임 중복"
           },
           "response": []
         },
@@ -1067,7 +1067,7 @@
                   "key": "image",
                   "type": "file",
                   "uuid": "0738960c-4739-4a5b-9bbd-8c5011363b2e",
-                  "src": "/Users/choi/Downloads/줌_배경화면/3daa5285-f8a6-4630-aecb-6760c050994c.jpg"
+                  "src": []
                 }
               ]
             },
@@ -1082,7 +1082,7 @@
                 "image"
               ]
             },
-            "description": "프로필 이미지를 업로드하고 이미지 URL을 반환합니다.\n\n마이페이지 프로필 이미지 변경 화면에서 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request\n\nContent-Type: multipart/form-data\n\n## Form Data\n\n- image: 업로드할 프로필 이미지 파일\n    \n\n## Response\n\n- profileImageUrl: 업로드된 프로필 이미지 URL\n    \n\n## 제한\n\n- 허용 확장자: png, jpg, jpeg\n    \n- 파일당 최대 5MB\n    \n\n## Error\n\n- 400 Bad Request: 파일이 없거나, 파일 형식 오류 또는 파일 크기 초과\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음"
+            "description": "프로필 이미지를 업로드하고 이미지 URL을 반환합니다.\n\n마이페이지 프로필 이미지 변경 화면에서 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request\n\nContent-Type: multipart/form-data\n\n## Form Data\n\n- image: 업로드할 프로필 이미지 파일\n    \n\n## Response\n\n- profileImageUrl: 업로드된 프로필 이미지 URL\n    \n\n## 제한\n\n- 허용 형식: JPEG, PNG, GIF, WebP(확장자가 아니라 내용으로 확인)\n    \n- 파일당 최대 5MB\n    \n\n## Error\n\n- 400 Bad Request: 파일이 없거나, 파일 형식 오류 또는 파일 크기 초과\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음"
           },
           "response": []
         },
@@ -1103,7 +1103,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"newPassword\": \"newPassword1234\",\n  \"newPasswordConfirm\": \"newPassword1234\"\n}",
+              "raw": "{\n  \"currentPassword\": \"password1234\",\n  \"newPassword\": \"newPassword1234\",\n  \"newPasswordConfirm\": \"newPassword1234\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1121,7 +1121,7 @@
                 "password"
               ]
             },
-            "description": "로그인한 사용자의 비밀번호를 변경합니다.\n\n마이페이지 비밀번호 변경 화면에서 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request Body\n\n- newPassword: 새 비밀번호\n    \n- newPasswordConfirm: 새 비밀번호 확인\n    \n\n## 제한\n\n일반 이메일 가입자만 비밀번호를 변경할 수 있습니다.  \n소셜 로그인 계정은 비밀번호가 없으므로 변경할 수 없습니다.\n\n## Response\n\n성공 시 별도 응답 Body 없이 처리됩니다.\n\n## Error\n\n- 400 Bad Request: 새 비밀번호와 확인 값이 일치하지 않거나, 소셜 로그인 계정인 경우\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음"
+            "description": "로그인한 사용자의 비밀번호를 변경합니다.\n\n마이페이지 비밀번호 변경 화면에서 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Request Body\n\n- currentPassword: 지금 비밀번호\n    \n- newPassword: 새 비밀번호\n    \n- newPasswordConfirm: 새 비밀번호 확인\n    \n\n## 제한\n\n일반 이메일 가입자만 비밀번호를 변경할 수 있습니다.  \n소셜 로그인 계정은 비밀번호가 없으므로 변경할 수 없습니다.\n\n## Response\n\n- accessToken: 새 JWT accessToken. refreshToken Cookie도 새 값으로 바뀌고, 다른 기기의 로그인은 모두 끊깁니다.\n\n## Error\n\n- 400 Bad Request: 새 비밀번호와 확인 값이 일치하지 않거나, 소셜 로그인 계정인 경우\n    \n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음"
           },
           "response": []
         },
