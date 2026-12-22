@@ -3,18 +3,27 @@
 	"https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="badamoyeo_api.spot.mapper.SpotMapper">
 
-	<sql id="latestForecastJoin">
+	<!-- 낚시는 같은 시간대에 어종마다 예보가 있다. 화면은 그중 지수가 가장 좋은 것을 보여 주므로 같은 것을 대표로 고른다. -->
+	<sql id="bestIndexFirst">
+		CASE mf2.total_index
+			WHEN '매우좋음' THEN 5
+			WHEN '좋음' THEN 4
+			WHEN '보통' THEN 3
+			WHEN '나쁨' THEN 2
+			WHEN '매우나쁨' THEN 1
+			ELSE 0
+		END DESC,
+		mf2.id ASC
+	</sql>
+
+	<sql id="representativeForecastJoin">
 		LEFT JOIN marine_forecasts mf
-			ON mf.spot_id = s.id
-			AND (#{targetDate} IS NULL OR mf.forecast_date = #{targetDate})
-			AND mf.id = (
+			ON mf.id = (
 				SELECT mf2.id
 				FROM marine_forecasts mf2
 				WHERE mf2.spot_id = s.id
-				<if test="targetDate != null">
 					AND mf2.forecast_date = #{targetDate}
-				</if>
-				ORDER BY mf2.forecast_date DESC, ${timeSlotOrder} mf2.time_slot ASC, mf2.id ASC
+				ORDER BY ${timeSlotOrder} mf2.time_slot ASC, <include refid="bestIndexFirst" />
 				LIMIT 1
 			)
 	</sql>
@@ -47,8 +56,7 @@
 						WHEN '일' THEN 3
 						ELSE 4
 					END,
-					mf2.variant_key ASC,
-					mf2.id ASC
+					<include refid="bestIndexFirst" />
 				LIMIT 1
 			)
 		WHERE s.active = 1
@@ -73,7 +81,7 @@
 			CAST(mf.metrics AS CHAR) AS metrics
 		FROM spots s
 		<!-- 고른 시간대를 먼저 쓴다. 하루 예보만 있는 장소도 빠지지 않게 거르지 않고 정렬만 한다. -->
-		<include refid="latestForecastJoin">
+		<include refid="representativeForecastJoin">
 			<property name="timeSlotOrder" value="mf2.time_slot = #{timeSlot} DESC," />
 		</include>
 		LEFT JOIN ai_spot_recommendations ar
@@ -158,7 +166,7 @@
 			CASE WHEN fs.id IS NULL THEN FALSE ELSE TRUE END AS favorite,
 			CAST(mf.metrics AS CHAR) AS metrics
 		FROM spots s
-		<include refid="latestForecastJoin">
+		<include refid="representativeForecastJoin">
 			<property name="timeSlotOrder" value="" />
 		</include>
 		LEFT JOIN favorite_spots fs
