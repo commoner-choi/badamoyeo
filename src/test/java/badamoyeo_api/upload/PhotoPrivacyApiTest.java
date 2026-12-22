@@ -1,7 +1,9 @@
 package badamoyeo_api.upload;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,5 +43,17 @@ class PhotoPrivacyApiTest extends ApiIntegrationTest {
 				.header("Authorization", signup("서퍼")))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("사진 파일이 아닙니다. jpg, png, gif, webp 사진을 올려 주세요."));
+	}
+
+	@Test
+	void 올린_사진은_브라우저가_다시_받지_않고_중간_캐시에는_남기지_않는다() throws Exception {
+		String body = mockMvc.perform(multipart("/posts/images")
+				.file(new MockMultipartFile("images", "a.png", "image/png", TestImages.png(8, 8)))
+				.header("Authorization", signup("서퍼")))
+			.andReturn().getResponse().getContentAsString();
+
+		mockMvc.perform(get((String) com.jayway.jsonpath.JsonPath.read(body, "$.imageUrls[0]")))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "max-age=2592000, private, immutable"));
 	}
 }

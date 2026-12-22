@@ -19,7 +19,7 @@ class FileStorageServiceTest {
 	@TempDir
 	Path uploadDirectory;
 
-	private final ImageSanitizer sanitizer = new ImageSanitizer(2048, 40_000_000, new Semaphore(2), Duration.ofSeconds(5));
+	private final ImageSanitizer sanitizer = new ImageSanitizer(2048, 40_000_000, 4_200_000, new Semaphore(2), Duration.ofSeconds(5));
 
 	@Test
 	void storesImageUnderCategoryDirectory() {
