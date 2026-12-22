@@ -39,20 +39,16 @@ public class AiSpotAnalysisService {
 		this.analysisGenerator = analysisGenerator;
 	}
 
-	public AiSpotAnalysisResponse findOrCreate(Long spotId, LocalDate targetDate) {
+	/**
+	 * @param beforeAiCall 저장된 분석도, 지금 만들고 있는 분석도 없어 AI 를 새로 불러야 할 때만 실행된다. 요청 한도를
+	 *                     넘었으면 여기서 예외를 던진다. 자리를 잡기 전에 실행하므로 이 예외가 기다리는 다른 사람에게 가지 않는다.
+	 */
+	public AiSpotAnalysisResponse findOrCreate(Long spotId, LocalDate targetDate, Runnable beforeAiCall) {
 		AiSpotAnalysisSource source = analysisMapper.findSource(spotId, targetDate);
 		if (source == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 날짜의 예보를 찾을 수 없습니다.");
 		}
-		return findOrCreate(source);
-	}
-
-	public AiSpotAnalysisResponse findOrCreateByForecastId(Long forecastId) {
-		AiSpotAnalysisSource source = analysisMapper.findSourceByForecastId(forecastId);
-		if (source == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 날짜의 예보를 찾을 수 없습니다.");
-		}
-		return findOrCreate(source);
+		return findOrCreate(source, beforeAiCall);
 	}
 
 	public Map<Long, AiSpotAnalysisResponse> findFreshAnalysesByForecastIds(List<Long> forecastIds) {
@@ -64,15 +60,20 @@ public class AiSpotAnalysisService {
 			.collect(Collectors.toMap(AiSpotAnalysisResponse::forecastId, Function.identity()));
 	}
 
-	private AiSpotAnalysisResponse findOrCreate(AiSpotAnalysisSource source) {
+	private AiSpotAnalysisResponse findOrCreate(AiSpotAnalysisSource source, Runnable beforeAiCall) {
 		AiSpotAnalysisRow cached = analysisMapper.findAnalysis(source.forecastId());
 		if (isFresh(cached, source)) {
 			return toResponse(cached);
 		}
 
 		String key = source.forecastId() + "@" + source.forecastUpdatedAt();
+		CompletableFuture<AiSpotAnalysisResponse> running = inFlight.get(key);
+		if (running != null) {
+			return await(running);
+		}
+		beforeAiCall.run();
 		CompletableFuture<AiSpotAnalysisResponse> mine = new CompletableFuture<>();
-		CompletableFuture<AiSpotAnalysisResponse> running = inFlight.putIfAbsent(key, mine);
+		running = inFlight.putIfAbsent(key, mine);
 		if (running != null) {
 			return await(running);
 		}

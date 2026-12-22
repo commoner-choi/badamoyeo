@@ -17,8 +17,6 @@ public interface AiSpotAnalysisMapper {
 		@Param("targetDate") LocalDate targetDate
 	);
 
-	AiSpotAnalysisSource findSourceByForecastId(@Param("forecastId") Long forecastId);
-
 	AiSpotAnalysisRow findAnalysis(@Param("forecastId") Long forecastId);
 
 	List<AiSpotAnalysisRow> findFreshAnalyses(@Param("forecastIds") List<Long> forecastIds);

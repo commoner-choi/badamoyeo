@@ -46,7 +46,7 @@ class AiSpotAnalysisServiceTest {
 		when(mapper.findSource(1L, null)).thenReturn(source);
 		when(mapper.findAnalysis(10L)).thenReturn(cached);
 
-		AiSpotAnalysisResponse response = service.findOrCreate(1L, null);
+		AiSpotAnalysisResponse response = service.findOrCreate(1L, null, () -> { });
 
 		assertThat(response.recommended()).isTrue();
 		assertThat(response.recommendationReason()).contains("파고");
@@ -70,7 +70,7 @@ class AiSpotAnalysisServiceTest {
 		when(mapper.findAnalysis(10L)).thenReturn(stale);
 		when(generator.generate(source)).thenReturn(generated);
 
-		AiSpotAnalysisResponse response = service.findOrCreate(1L, null);
+		AiSpotAnalysisResponse response = service.findOrCreate(1L, null, () -> { });
 
 		assertThat(response.recommendationReason()).contains("파고");
 		verify(mapper).upsertAnalysis(Mockito.any(AiSpotAnalysisSaveRequest.class));
@@ -90,9 +90,9 @@ class AiSpotAnalysisServiceTest {
 		});
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {
-			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null, () -> { }));
 			waitUntil(() -> calls.get() == 1);
-			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null, () -> { }));
 			Thread.sleep(300);
 			release.countDown();
 
@@ -120,9 +120,9 @@ class AiSpotAnalysisServiceTest {
 		});
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {
-			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null, () -> { }));
 			waitUntil(() -> calls.get() == 1);
-			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null, () -> { }));
 			Thread.sleep(300);
 			release.countDown();
 
@@ -133,7 +133,7 @@ class AiSpotAnalysisServiceTest {
 			pool.shutdownNow();
 		}
 
-		assertThat(service.findOrCreate(1L, null).recommendationReason()).isEqualTo("바람이 강합니다.");
+		assertThat(service.findOrCreate(1L, null, () -> { }).recommendationReason()).isEqualTo("바람이 강합니다.");
 		assertThat(calls.get()).isEqualTo(2);
 	}
 
