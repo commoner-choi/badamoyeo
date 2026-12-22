@@ -1,4 +1,4 @@
--- 성능 측정용 합성 데이터. 운영 데이터가 아니다. 빈 DB에 docs/schema.sql 을 적용한 뒤 실행한다.
+-- 성능 측정용 합성 데이터. 운영 데이터가 아니다. 빈 DB에 src/main/resources/db/migration 의 SQL 을 적용한 뒤 실행한다.
 -- 규모: 장소 600곳(체험 6종 x 100), 예보 1년치 약 73만 건, 사용자 2천, 게시글 10만, 좋아요 약 30만.
 -- cte_max_recursion_depth 를 100000 이상으로 올려야 한다.
 SET SESSION cte_max_recursion_depth = 1000000;

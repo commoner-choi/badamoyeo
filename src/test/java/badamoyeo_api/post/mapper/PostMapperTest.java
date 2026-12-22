@@ -18,13 +18,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.MountableFile;
 
 import badamoyeo_api.post.dto.PostListRow;
 
 /**
  * 게시글 목록 쿼리를 실제 MySQL 8.4에서 검증한다. 실행 계획이 DB마다 달라 H2로는 확인할 수 없다.
- * 테이블은 배포에 쓰는 docs/schema.sql 로 만들기 때문에 인덱스가 빠지면 여기서 드러난다.
+ * 테이블은 배포와 똑같이 Flyway(db/migration)가 만들기 때문에 인덱스가 빠지면 여기서 드러난다.
  */
 @MybatisTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -37,11 +36,7 @@ class PostMapperTest {
 
 	@Container
 	@ServiceConnection
-	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
-		.withCopyFileToContainer(
-			MountableFile.forHostPath("docs/schema.sql"),
-			"/docker-entrypoint-initdb.d/schema.sql"
-		);
+	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
 
 	@Autowired
 	private PostMapper postMapper;

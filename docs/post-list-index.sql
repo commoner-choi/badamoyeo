@@ -1,5 +1,5 @@
 -- Post list index migration for an existing database.
--- New databases should use docs/schema.sql instead.
+-- New databases are created by Flyway (src/main/resources/db/migration) instead.
 -- Apply once. Measurements: docs/perf/post-list-query.md
 
 -- The new spot index is added in the same statement that drops the old one,

@@ -1,5 +1,5 @@
 -- Password attempt limit migration for an existing database.
--- New databases should use docs/schema.sql instead.
+-- New databases are created by Flyway (src/main/resources/db/migration) instead.
 -- Apply once before deploying the server that limits password attempts.
 --
 -- Login, password change and withdrawal count wrong passwords per account.

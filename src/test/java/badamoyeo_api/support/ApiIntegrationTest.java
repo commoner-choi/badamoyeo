@@ -17,7 +17,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.MountableFile;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,11 +41,7 @@ public abstract class ApiIntegrationTest {
 	protected static final String PASSWORD = "test-password";
 
 	@ServiceConnection
-	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
-		.withCopyFileToContainer(
-			MountableFile.forHostPath("docs/schema.sql"),
-			"/docker-entrypoint-initdb.d/schema.sql"
-		);
+	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
 
 	static {
 		MYSQL.start();

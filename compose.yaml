@@ -11,10 +11,8 @@ services:
     command: --default-time-zone=+09:00
     volumes:
       - mysql-data:/var/lib/mysql
-      # 데이터가 비어 있는 첫 실행 때만 적용된다.
-      - ./docs/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
     healthcheck:
-      # 초기화 중인 임시 서버는 TCP 를 받지 않는다. 127.0.0.1 로 접속돼야 스키마 생성까지 끝난 것이다.
+      # 초기화 중인 임시 서버는 TCP 를 받지 않는다. 127.0.0.1 로 접속돼야 준비가 끝난 것이다. 테이블은 api 가 뜰 때 Flyway 로 만든다.
       test: ["CMD-SHELL", "mysql -h127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD -e 'SELECT 1' $$MYSQL_DATABASE"]
       interval: 3s
       timeout: 3s
