@@ -31,7 +31,7 @@ public class AiRateLimitConfig {
 
 	/**
 	 * 로그인했으면 사용자로, 아니면 IP 로 센다. 프록시 뒤에 둘 때는 server.forward-headers-strategy 를 켜야
-	 * getRemoteAddr() 가 프록시가 아닌 실제 접속 IP 가 된다(README 배포 항목).
+	 * getRemoteAddr() 가 프록시가 아닌 실제 접속 IP 가 된다(docs/ai.md 의 "AI 챗봇").
 	 */
 	public static String clientKey(AuthUser authUser, HttpServletRequest httpRequest) {
 		return authUser != null ? "user:" + authUser.userId() : "ip:" + httpRequest.getRemoteAddr();
