@@ -309,7 +309,7 @@
                 "chat-completions"
               ]
             },
-            "description": "바다모여 AI 챗봇에 질문합니다. 장소 추천·비추천 질문은 AI가 바다모여 DB 조회 조건을 만들고, 서버가 DB 결과를 짧은 답변으로 포맷합니다.\n\n## Authorization\n\n인증 없이 호출할 수 있습니다. Postman Authorization은 `No Auth`로 설정합니다.\n\n## Request Body\n\n- message: 질문 내용. 필수, 최대 2,000자\n- 날짜는 `2026-06-29`처럼 지정하거나 `오늘`, `내일`처럼 입력할 수 있습니다.\n- 체험 종류와 지역을 함께 입력하면 더 정확하게 검색합니다.\n- 날짜를 지정하면 해당 날짜의 DB 예보만 조회합니다.\n- 날짜를 생략하면 오늘과 가장 가까운 예보를 조회합니다.\n\n## 처리 방식\n\n1. 사용자 질문을 gpt-5-mini에 전달합니다.\n2. 장소 추천·비추천 질문이면 AI가 `searchMarineSpots` 함수 호출을 요청합니다.\n3. 서버가 spots와 marine_forecasts를 조회합니다.\n4. 서버가 DB 조회 결과를 모바일용 짧은 답변으로 포맷합니다.\n5. DB에 없는 장소·수치·시설 정보는 추측하지 않습니다.\n\n## 답변 길이\n\n- 원칙적으로 500자 이내\n- 추천 또는 비추천 장소는 최대 2곳\n- 장소별 이유는 한 문장\n- 날짜와 안전 안내는 반복하지 않음\n\n## Response\n\n```json\n{\n  \"content\": \"해당 날짜에는 추천할 장소가 없습니다.\\n- 중문색달해수욕장(오전) - 나쁨. 날씨 맑음, 파고 0.2m 기준으로 판단했습니다.\\n방문 전 최신 예보와 현장 통제를 확인하세요.\",\n  \"createdAt\": \"2026-06-24T00:10:00Z\"\n}\n```\n\n- content: DB 예보에 근거한 짧은 답변과 장소별 추천 또는 비추천 이유\n- createdAt: 응답 생성 시각(UTC)\n\n## AI 모델 및 크레딧\n\n- 모델: gpt-5-mini\n- 일반 질문은 AI 응답을 그대로 사용합니다.\n- 장소 검색이 필요한 질문은 AI 1회 호출 후 서버가 DB 결과를 포맷합니다.\n\n## Error\n\n- 400 Bad Request: message 누락 또는 2,000자 초과\n- 502 Bad Gateway: GMS 호출 또는 응답 처리 실패\n- 503 Service Unavailable: GMS Key 미설정"
+            "description": "바다모여 AI 챗봇에 질문합니다. 장소 추천·비추천 질문은 AI가 바다모여 DB 조회 조건을 만들고, 서버가 DB 결과를 짧은 답변으로 포맷합니다.\n\n## Authorization\n\n인증 없이 호출할 수 있습니다. Postman Authorization은 `No Auth`로 설정합니다.\n\n## Request Body\n\n- message: 질문 내용. 필수, 최대 2,000자\n- 날짜는 `2026-06-29`처럼 지정하거나 `오늘`, `내일`처럼 입력할 수 있습니다.\n- 체험 종류와 지역을 함께 입력하면 더 정확하게 검색합니다.\n- 날짜를 지정하면 해당 날짜의 DB 예보만 조회합니다.\n- 날짜를 생략하면 오늘부터 가장 가까운 날의 예보를 조회합니다. 지난 예보는 쓰지 않습니다.\n- 오전·오후를 말하면 그 시간대만 조회합니다.\n\n## 처리 방식\n\n1. 사용자 질문을 gpt-5-mini에 전달합니다.\n2. 장소 추천·비추천 질문이면 AI가 `searchMarineSpots` 함수 호출을 요청합니다.\n3. 서버가 spots와 marine_forecasts를 조회합니다.\n4. 서버가 DB 조회 결과를 모바일용 짧은 답변으로 포맷합니다.\n5. DB에 없는 장소·수치·시설 정보는 추측하지 않습니다.\n\n## 답변 길이\n\n- 원칙적으로 500자 이내\n- 추천 또는 비추천 장소는 최대 2곳\n- 장소별 이유는 한 문장\n\n## Response\n\n```json\n{\n  \"content\": \"해당 날짜에는 추천할 장소가 없습니다.\\n- 중문색달해수욕장(서핑, 6월 24일 오전) - 나쁨. 날씨 맑음, 파고 0.2m 기준으로 판단했습니다.\\n방문 전 최신 예보와 현장 통제를 확인하세요.\",\n  \"createdAt\": \"2026-06-24T00:10:00Z\"\n}\n```\n\n- content: DB 예보에 근거한 짧은 답변과 장소별 추천 또는 비추천 이유\n- createdAt: 응답 생성 시각(UTC)\n\n## AI 모델 및 크레딧\n\n- 모델: gpt-5-mini\n- 일반 질문은 AI 응답을 그대로 사용합니다.\n- 장소 검색이 필요한 질문은 AI 1회 호출 후 서버가 DB 결과를 포맷합니다.\n\n## Error\n\n- 400 Bad Request: message 누락 또는 2,000자 초과\n- 502 Bad Gateway: GMS 호출 또는 응답 처리 실패\n- 503 Service Unavailable: GMS Key 미설정"
           },
           "response": []
         }
@@ -454,7 +454,32 @@
                 }
               ]
             },
-            "description": "체험 종류에 맞는 전체 스팟 목록을 조회합니다.\n\n스팟 목록 페이지에서 정렬, 검색, 페이지네이션을 적용할 때 사용합니다.\n\n## Query Params\n\n- experience: 체험 종류\n    \n    - seaTravel\n        \n    - swimming\n        \n    - mudflat\n        \n    - scuba\n        \n    - fishing\n        \n    - surfing\n        \n- sort: 정렬 기준\n    \n    - index: 지수순\n        \n    - community: 커뮤니티순\n        \n    - nearby: 가까운 거리순\n        \n- targetDate: 조회할 예측 날짜. 형식은 YYYY-MM-DD\n    \n- keyword: 스팟명 검색어\n    \n- page: 페이지 번호\n    \n- pageSize: 한 페이지에 가져올 개수\n    \n- userLat: 사용자 위도. nearby 정렬 시 사용\n    \n- userLng: 사용자 경도. nearby 정렬 시 사용\n    \n\n## Response\n\n- items: 스팟 목록\n    \n- items\\[\\].spotId: 스팟 ID\n    \n- items\\[\\].spotName: 스팟 이름\n    \n- items\\[\\].experience: 체험 종류\n    \n- items\\[\\].lat: 위도\n    \n- items\\[\\].lng: 경도\n    \n- items\\[\\].forecastDate: 예측 일자\n    \n- items\\[\\].totalIndex: 종합 지수\n    \n- items\\[\\].timeSlot: 시간 정보\n    \n- items\\[\\].postCount: 게시글 수\n    \n- items\\[\\].favorite: 즐겨찾기 여부\n    \n- items\\[\\].metrics: 체험별 상세 지표\n    \n- page: 현재 페이지 번호\n    \n- pageSize: 페이지 크기\n    \n- totalElements: 전체 개수\n    \n- totalPages: 전체 페이지 수\n    \n\n## Error\n\n- 400 Bad Request: 지원하지 않는 experience, sort 또는 잘못된 targetDate 형식"
+            "description": "체험 종류에 맞는 전체 스팟 목록을 조회합니다.\n\n스팟 목록 페이지에서 정렬, 검색, 페이지네이션을 적용할 때 사용합니다.\n\n## Query Params\n\n- experience: 체험 종류\n    \n    - seaTravel\n        \n    - swimming\n        \n    - mudflat\n        \n    - scuba\n        \n    - fishing\n        \n    - surfing\n        \n- sort: 정렬 기준\n    \n    - index: 지수순\n        \n    - community: 커뮤니티순\n        \n    - nearby: 가까운 거리순\n        \n- targetDate: 조회할 예측 날짜. 형식은 YYYY-MM-DD\n    \n- keyword: 스팟명 또는 지역 검색어\n    \n- page: 페이지 번호\n    \n- pageSize: 한 페이지에 가져올 개수\n    \n- userLat: 사용자 위도. nearby 정렬 시 사용\n    \n- userLng: 사용자 경도. nearby 정렬 시 사용\n    \n\n## Response\n\n- items: 스팟 목록\n    \n- items\\[\\].spotId: 스팟 ID\n    \n- items\\[\\].spotName: 스팟 이름\n    \n- items\\[\\].experience: 체험 종류\n    \n- items\\[\\].lat: 위도\n    \n- items\\[\\].lng: 경도\n    \n- items\\[\\].forecastDate: 예측 일자\n    \n- items\\[\\].postCount: 게시글 수\n    \n- items\\[\\].favorite: 즐겨찾기 여부\n    \n- items\\[\\].forecasts: 해당 날짜의 시간대별 예보. forecastId, timeSlot, totalIndex, weather, tide, metrics\n    \n- page: 현재 페이지 번호\n    \n- pageSize: 페이지 크기\n    \n- totalCount: 전체 개수\n    \n- hasNext: 다음 페이지 존재 여부\n    \n\n## Error\n\n- 400 Bad Request: 지원하지 않는 experience, sort 또는 잘못된 targetDate 형식"
+          },
+          "response": []
+        },
+        {
+          "name": "체험별 검색 결과 수",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/spots/search-summary?keyword=제주",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "spots",
+                "search-summary"
+              ],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "제주"
+                }
+              ]
+            },
+            "description": "검색어에 맞는 장소가 체험마다 몇 곳인지 조회합니다. 스팟명과 지역에서 찾습니다.\n\n## Response\n\n- [].experience: 체험 종류\n- [].count: 장소 수"
           },
           "response": []
         },
@@ -480,7 +505,37 @@
                 }
               ]
             },
-            "description": "특정 스팟의 상세 정보와 선택 날짜의 전체 시간대 예보를 조회합니다. 저장된 최신 AI 분석이 있는 시간대만 `aiAnalysis`가 포함됩니다.\n\n## Path Params\n\n- spotId: 조회할 스팟 ID\n\n## Query Params\n\n- targetDate: YYYY-MM-DD. 생략하면 오늘\n\n## Response\n\n- spotId, spotName, experience, lat, lng, region, forecastDate, favorite\n- forecasts: 오전·오후·일 예보 목록\n- forecasts[].forecastId, timeSlot, totalIndex, weather, tide, metrics\n- forecasts[].aiAnalysis: 저장된 최신 분석이 없으면 null\n- forecasts[].aiAnalysis.recommended: 해당 시간대 방문 추천 여부\n- forecasts[].aiAnalysis.recommendationReason: 실제 예보 지표를 근거로 작성한 1문장 추천 또는 비추천 이유\n\n```json\n{\n  \"forecastId\": 3025,\n  \"timeSlot\": \"오전\",\n  \"totalIndex\": \"좋음\",\n  \"metrics\": {},\n  \"aiAnalysis\": null\n}\n```\n\n## AI 호출 및 캐시\n\n- 상세 조회는 응답 속도를 위해 AI를 호출하지 않습니다.\n- 저장된 분석이 있고 원본 예보가 갱신되지 않은 경우에만 재사용합니다.\n- 분석 생성이 필요하면 `/spots/{spotId}/ai-analysis`를 별도로 호출합니다.\n\n## Error\n\n- 404 Not Found: 존재하지 않는 스팟 또는 예보\n- 400 Bad Request: 잘못된 targetDate 형식"
+            "description": "특정 스팟의 상세 정보와 선택 날짜의 전체 시간대 예보를 조회합니다. 저장된 최신 AI 분석이 있는 시간대만 `aiAnalysis`가 포함됩니다.\n\n## Path Params\n\n- spotId: 조회할 스팟 ID\n\n## Query Params\n\n- targetDate: YYYY-MM-DD. 생략하면 오늘\n\n## Response\n\n- spotId, spotName, experience, lat, lng, region, forecastDate, favorite\n- forecasts: 오전·오후·일 예보 목록\n- forecasts[].forecastId, timeSlot, totalIndex, weather, tide, metrics\n- forecasts[].aiAnalysis: 저장된 최신 분석이 없으면 null\n- forecasts[].aiAnalysis.recommended: 해당 시간대 방문 추천 여부\n- forecasts[].aiAnalysis.recommendationReason: 실제 예보 지표를 근거로 작성한 1문장 추천 또는 비추천 이유\n\n```json\n{\n  \"forecastId\": 3025,\n  \"timeSlot\": \"오전\",\n  \"totalIndex\": \"좋음\",\n  \"metrics\": {},\n  \"aiAnalysis\": null\n}\n```\n\n## AI 호출 및 캐시\n\n- 상세 조회는 응답 속도를 위해 AI를 호출하지 않습니다.\n- 저장된 분석이 있고 원본 예보가 갱신되지 않은 경우에만 재사용합니다.\n- 분석 생성이 필요하면 `/spots/{spotId}/ai-analysis`를 별도로 호출합니다.\n\n## Error\n\n- 404 Not Found: 존재하지 않는 스팟. 그날 예보만 없으면 forecasts가 빈 배열인 200\n- 400 Bad Request: 잘못된 targetDate 형식"
+          },
+          "response": []
+        },
+        {
+          "name": "스팟 AI 분석",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/spots/{{spotId}}/ai-analysis?targetDate=2026-06-29&timeSlot=오후",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "spots",
+                "{{spotId}}",
+                "ai-analysis"
+              ],
+              "query": [
+                {
+                  "key": "targetDate",
+                  "value": "2026-06-29"
+                },
+                {
+                  "key": "timeSlot",
+                  "value": "오후"
+                }
+              ]
+            },
+            "description": "예보 하나를 AI로 분석해 저장하고 돌려줍니다. 같은 예보를 다시 요청하면 저장된 결과를 씁니다.\n\n## Query Params\n\n- targetDate: YYYY-MM-DD. 생략하면 오늘부터 가장 가까운 날\n- timeSlot: 오전, 오후, 일. 생략하면 그날의 첫 시간대\n\n## Response\n\n- spotId, forecastId, experience, spotName, forecastDate, timeSlot, totalIndex\n- recommended: 추천 여부. 서버가 종합 지수(좋음·매우좋음)로 정합니다\n- recommendationReason: AI가 쓴 1문장 이유\n- generatedAt: 분석을 만든 시각\n\n## Error\n\n- 400 Bad Request: 잘못된 targetDate 또는 timeSlot\n- 404 Not Found: 존재하지 않는 스팟이거나 분석할 예보가 없음\n- 429 Too Many Requests: 1분에 새로 만들 수 있는 분석 10개를 넘음\n- 502 Bad Gateway: AI 호출 실패\n- 503 Service Unavailable: GMS Key 미설정"
           },
           "response": []
         },
@@ -547,43 +602,43 @@
       ]
     },
     {
-	      "name": "게시글",
-	      "item": [
-	        {
-	          "name": "커뮤니티 게시글 목록 조회",
-	          "request": {
-	            "method": "GET",
-	            "header": [],
-	            "url": {
-	              "raw": "{{baseUrl}}/posts?sort=popular&page=1&pageSize=10",
-	              "host": [
-	                "{{baseUrl}}"
-	              ],
-	              "path": [
-	                "posts"
-	              ],
-	              "query": [
-	                {
-	                  "key": "sort",
-	                  "value": "popular",
-	                  "description": "popular(인기글), latest(최신글)"
-	                },
-	                {
-	                  "key": "page",
-	                  "value": "1"
-	                },
-	                {
-	                  "key": "pageSize",
-	                  "value": "10"
-	                }
-	              ]
-	            },
-	            "description": "전체 스팟에 작성된 커뮤니티 게시글 목록을 조회합니다.\n\n커뮤니티 메인 화면의 인기글/최신글 피드에서 사용합니다.\n\n## Authorization\n\n필수 아님\n\n로그인 상태에서 Authorization Bearer Token을 전달하면 liked 값이 현재 사용자 기준으로 반환됩니다.  \n비회원이면 liked는 false로 반환됩니다.\n\n## Query Params\n\n- sort: 정렬 기준\n    \n    - popular: 인기글. 좋아요 수, 댓글 수, 작성일 순\n        \n    - latest: 최신글. 작성일 순\n        \n- page: 페이지 번호. 1부터 시작\n    \n- pageSize: 한 페이지에 가져올 게시글 개수\n    \n\n## Response\n\n- items: 게시글 목록\n    \n- items\\[\\].postId: 게시글 ID\n    \n- items\\[\\].spotId: 스팟 ID\n    \n- items\\[\\].spotName: 스팟 이름\n    \n- items\\[\\].region: 스팟 지역\n    \n- items\\[\\].title: 게시글 제목\n    \n- items\\[\\].contentPreview: 게시글 본문 미리보기\n    \n- items\\[\\].thumbnailUrl: 대표 이미지 URL\n    \n- items\\[\\].writer: 작성자 정보\n    \n- items\\[\\].createdAt: 작성 일시\n    \n- items\\[\\].commentCount: 댓글 수\n    \n- items\\[\\].likeCount: 좋아요 수\n    \n- items\\[\\].liked: 현재 로그인 사용자의 좋아요 여부\n    \n- page: 현재 페이지 번호\n    \n- pageSize: 페이지 크기\n    \n- totalCount: 전체 게시글 수\n    \n- hasNext: 다음 페이지 존재 여부\n    \n\n## Error\n\n- 400 Bad Request: 지원하지 않는 sort 또는 잘못된 페이지 요청"
-	          },
-	          "response": []
-	        },
-	        {
-	          "name": "지역 게시글 목록 조회",
+      "name": "게시글",
+      "item": [
+        {
+          "name": "커뮤니티 게시글 목록 조회",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts?sort=popular&page=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "popular",
+                  "description": "popular(인기글), latest(최신글)"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "전체 스팟에 작성된 커뮤니티 게시글 목록을 조회합니다.\n\n커뮤니티 메인 화면의 인기글/최신글 피드에서 사용합니다.\n\n## Authorization\n\n필수 아님\n\n로그인 상태에서 Authorization Bearer Token을 전달하면 liked 값이 현재 사용자 기준으로 반환됩니다.  \n비회원이면 liked는 false로 반환됩니다.\n\n## Query Params\n\n- sort: 정렬 기준\n    \n    - popular: 인기글. 좋아요 수, 댓글 수, 작성일 순\n        \n    - latest: 최신글. 작성일 순\n        \n- page: 페이지 번호. 1부터 시작\n    \n- pageSize: 한 페이지에 가져올 게시글 개수\n    \n\n## Response\n\n- items: 게시글 목록\n    \n- items\\[\\].postId: 게시글 ID\n    \n- items\\[\\].spotId: 스팟 ID\n    \n- items\\[\\].spotName: 스팟 이름\n    \n- items\\[\\].region: 스팟 지역\n    \n- items\\[\\].title: 게시글 제목\n    \n- items\\[\\].contentPreview: 게시글 본문 미리보기\n    \n- items\\[\\].thumbnailUrl: 대표 이미지 URL\n    \n- items\\[\\].writer: 작성자 정보\n    \n- items\\[\\].createdAt: 작성 일시\n    \n- items\\[\\].commentCount: 댓글 수\n    \n- items\\[\\].likeCount: 좋아요 수\n    \n- items\\[\\].liked: 현재 로그인 사용자의 좋아요 여부\n    \n- page: 현재 페이지 번호\n    \n- pageSize: 페이지 크기\n    \n- totalCount: 전체 게시글 수\n    \n- hasNext: 다음 페이지 존재 여부\n    \n\n## Error\n\n- 400 Bad Request: 지원하지 않는 sort 또는 잘못된 페이지 요청"
+          },
+          "response": []
+        },
+        {
+          "name": "지역 게시글 목록 조회",
           "request": {
             "method": "GET",
             "header": [],
@@ -608,7 +663,7 @@
                 }
               ]
             },
-            "description": "특정 스팟에 작성된 게시글 목록을 최신순으로 조회합니다.\n\n스팟 상세 화면 하단의 커뮤니티 게시글 목록에서 사용합니다.\n\n## Path Params\n\n- spotId: 게시글 목록을 조회할 스팟 ID\n    \n\n## Query Params\n\n- page: 페이지 번호\n    \n- pageSize: 한 페이지에 가져올 게시글 개수\n    \n\n## Response\n\n- content: 게시글 목록\n    \n- content\\[\\].postId: 게시글 ID\n    \n- content\\[\\].title: 게시글 제목\n    \n- content\\[\\].thumbnailUrl: 대표 이미지 URL\n    \n- content\\[\\].writer: 작성자 정보\n    \n- content\\[\\].createdAt: 작성 일시\n    \n- content\\[\\].commentCount: 댓글 수\n    \n- content\\[\\].likeCount: 좋아요 수\n    \n- content\\[\\].liked: 현재 로그인 사용자의 좋아요 여부\n    \n- page: 현재 페이지 번호\n    \n- pageSize: 페이지 크기\n    \n- totalElements: 전체 게시글 수\n    \n- totalPages: 전체 페이지 수\n    \n\n## Error\n\n- 404 Not Found: 존재하지 않는 스팟\n    \n- 400 Bad Request: 잘못된 페이지 요청"
+            "description": "특정 스팟에 작성된 게시글 목록을 최신순으로 조회합니다.\n\n스팟 상세 화면 하단의 커뮤니티 게시글 목록에서 사용합니다.\n\n## Path Params\n\n- spotId: 게시글 목록을 조회할 스팟 ID\n    \n\n## Query Params\n\n- cursor: 앞 응답의 nextCursor. 있으면 page는 무시하고 이어서 조회\n    \n- page: 페이지 번호\n    \n- pageSize: 한 페이지에 가져올 게시글 개수\n    \n\n## Response\n\n- items: 게시글 목록\n    \n- items\\[\\].postId: 게시글 ID\n    \n- items\\[\\].title: 게시글 제목\n    \n- items\\[\\].content, contentPreview: 본문 전체와 미리보기\n    \n- items\\[\\].imageUrls: 사진 전부\n    \n- items\\[\\].thumbnailUrl: 대표 이미지 URL\n    \n- items\\[\\].writer: 작성자 정보\n    \n- items\\[\\].createdAt: 작성 일시\n    \n- items\\[\\].commentCount: 댓글 수\n    \n- items\\[\\].likeCount: 좋아요 수\n    \n- items\\[\\].liked: 현재 로그인 사용자의 좋아요 여부\n    \n- page: 현재 페이지 번호\n    \n- pageSize: 페이지 크기\n    \n- totalCount: 전체 게시글 수\n    \n- hasNext: 다음 페이지 존재 여부\n    \n- nextCursor: 다음 요청의 cursor. 마지막이면 null\n    \n\n## Error\n\n- 400 Bad Request: 잘못된 cursor 또는 페이지 요청. 존재하지 않는 스팟은 빈 목록을 반환합니다"
           },
           "response": []
         },
@@ -820,7 +875,7 @@
                 "likes"
               ]
             },
-            "description": "게시글에 좋아요를 추가합니다.\n\n게시글 상세 화면 또는 게시글 카드에서 좋아요 버튼을 눌렀을 때 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Path Params\n\n- postId: 좋아요를 추가할 게시글 ID\n    \n\n## Request Body\n\n없음\n\n## Response\n\n성공 시 204 No Content를 반환합니다.\n\n## Error\n\n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음\n    \n- 404 Not Found: 존재하지 않는 게시글\n    \n- 409 Conflict: 이미 좋아요한 게시글"
+            "description": "게시글에 좋아요를 추가합니다.\n\n게시글 상세 화면 또는 게시글 카드에서 좋아요 버튼을 눌렀을 때 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Path Params\n\n- postId: 좋아요를 추가할 게시글 ID\n    \n\n## Request Body\n\n없음\n\n## Response\n\n성공 시 204 No Content를 반환합니다. 이미 좋아요한 게시글에 다시 보내도 204이고 개수는 늘지 않습니다.\n\n## Error\n\n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음\n    \n- 404 Not Found: 존재하지 않는 게시글"
           },
           "response": []
         },
@@ -850,7 +905,7 @@
                 "likes"
               ]
             },
-            "description": "게시글 좋아요를 취소합니다.\n\n게시글 상세 화면 또는 게시글 카드에서 좋아요 취소 버튼을 눌렀을 때 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Path Params\n\n- postId: 좋아요를 취소할 게시글 ID\n    \n\n## Request Body\n\n없음\n\n## Response\n\n성공 시 204 No Content를 반환합니다.\n\n## Error\n\n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음\n    \n- 404 Not Found: 존재하지 않는 게시글 또는 좋아요하지 않은 게시글"
+            "description": "게시글 좋아요를 취소합니다.\n\n게시글 상세 화면 또는 게시글 카드에서 좋아요 취소 버튼을 눌렀을 때 사용합니다.\n\n## Authorization\n\nBearer Token 필요\n\n## Path Params\n\n- postId: 좋아요를 취소할 게시글 ID\n    \n\n## Request Body\n\n없음\n\n## Response\n\n성공 시 204 No Content를 반환합니다. 좋아요하지 않은 게시글이어도 204입니다.\n\n## Error\n\n- 401 Unauthorized: 로그인하지 않았거나 accessToken이 유효하지 않음\n    \n- 404 Not Found: 존재하지 않는 게시글"
           },
           "response": []
         }

@@ -56,6 +56,8 @@ services:
     image: axllent/mailpit:v1.35
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+      # 서버를 컨테이너가 아니라 ./gradlew bootRun 으로 띄울 때 메일을 보내는 자리(MAIL_PORT 기본값).
+      - "127.0.0.1:1025:1025"
 
 volumes:
   mysql-data:

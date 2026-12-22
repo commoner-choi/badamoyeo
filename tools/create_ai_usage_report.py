@@ -9,7 +9,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 
-ROOT = Path("/Users/choi/badamoyeo")
+ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "badamoyeo_ai_usage_report.docx"
 
 BODY_FONT = "Malgun Gothic"

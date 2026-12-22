@@ -112,6 +112,12 @@ Implemented spot APIs:
 - `POST /spots/{spotId}/favorite`
 - `DELETE /spots/{spotId}/favorite`
 
+Implemented AI APIs (no login required, 10 requests per minute per person):
+
+- `POST /ai/chat-completions`: chatbot
+- `GET /spots/{spotId}/ai-analysis`: one-sentence reason for one forecast. Accepts optional `targetDate` and `timeSlot`.
+  `recommended` is decided by the server from the total index, not by the AI
+
 Experience values:
 
 - `seaTravel`
