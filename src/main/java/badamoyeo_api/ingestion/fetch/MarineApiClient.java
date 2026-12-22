@@ -63,7 +63,12 @@ public class MarineApiClient {
 			throw classifyResultCode(resultCode, header.path("resultMsg").asText("open api request failed"));
 		}
 		JsonNode payload = envelope.path("body");
-		return new FetchPage(asArray(payload.path("items").path("item")), payload.path("totalCount").asInt(0));
+		int totalCount = payload.path("totalCount").asInt(-1);
+		if (totalCount < 0) {
+			// 0건으로 읽으면 첫 블록만 받고 끝내면서 모두 받았다고 보고하게 된다.
+			throw new MarineFetchException(MarineFetchException.Kind.TRANSIENT, "open api response has no totalCount");
+		}
+		return new FetchPage(asArray(payload.path("items").path("item")), totalCount);
 	}
 
 	private String readBody(URI uri) {
@@ -154,7 +159,7 @@ public class MarineApiClient {
 		if (body == null || body.isBlank()) {
 			return "";
 		}
-		String compact = body.replaceAll("\s+", " ").trim();
+		String compact = body.replaceAll("\\s+", " ").trim();
 		return compact.length() > 200 ? compact.substring(0, 200) : compact;
 	}
 }

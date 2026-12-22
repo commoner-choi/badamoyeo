@@ -140,10 +140,12 @@ public class MarineForecastIngestionService {
 		int lostRows = results.stream().mapToInt(IngestionResult::lostRowCount).sum();
 		int skippedRows = results.stream().mapToInt(IngestionResult::skippedCount).sum();
 		long incomplete = results.stream().filter(result -> !result.complete()).count();
-		double coverage = totalCount <= 0 ? 1.0 : (double) fetchedCount / totalCount;
+		// 전체 건수조차 모르는 체험은 합계에 들어가지 않는다. 따로 세지 않으면 나머지만 보고 100%로 읽힌다.
+		long unknownTotal = results.stream().filter(result -> !result.complete() && result.totalCount() <= 0).count();
+		double coverage = totalCount > 0 ? (double) fetchedCount / totalCount : (incomplete == 0 ? 1.0 : 0.0);
 
-		log.info("Marine forecast ingestion summary. date={}, coverage={}, totalCount={}, fetched={}, lostRows={}, skippedRows={}, incompleteExperiences={}/{}",
-			requestDate, String.format("%.4f", coverage), totalCount, fetchedCount, lostRows, skippedRows, incomplete, results.size());
+		log.info("Marine forecast ingestion summary. date={}, coverage={}, totalCount={}, fetched={}, lostRows={}, skippedRows={}, incompleteExperiences={}/{}, unknownTotalExperiences={}",
+			requestDate, String.format("%.4f", coverage), totalCount, fetchedCount, lostRows, skippedRows, incomplete, results.size(), unknownTotal);
 
 		for (IngestionResult result : results) {
 			if (!result.complete()) {

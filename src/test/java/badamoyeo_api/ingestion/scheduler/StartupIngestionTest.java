@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 import badamoyeo_api.ai.recommendation.service.AiRecommendationService;
+import badamoyeo_api.ingestion.service.MarineForecastIngestionJob;
 import badamoyeo_api.ingestion.service.MarineForecastIngestionService;
 
 class StartupIngestionTest {
@@ -50,6 +51,7 @@ class StartupIngestionTest {
 	}
 
 	private MarineForecastIngestionScheduler scheduler(boolean runOnStartup) {
-		return new MarineForecastIngestionScheduler(ingestionService, recommendationService, true, runOnStartup);
+		return new MarineForecastIngestionScheduler(
+			new MarineForecastIngestionJob(ingestionService, recommendationService), true, runOnStartup);
 	}
 }

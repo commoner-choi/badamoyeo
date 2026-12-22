@@ -38,12 +38,31 @@ class MarineApiClientTest {
 				exception -> assertThat(exception.retryable()).isFalse());
 	}
 
+	@Test
+	void 전체_건수가_없는_응답은_0건이_아니라_실패다() {
+		// 0건으로 읽으면 첫 블록만 저장하고 끝내면서 "모두 받았다"고 보고한다.
+		assertThatThrownBy(() -> fetch("""
+			{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":[{"row":1}]}}}}
+			"""))
+			.isInstanceOfSatisfying(MarineFetchException.class, exception -> assertThat(exception.retryable()).isTrue());
+	}
+
+	@Test
+	void 오류에_남기는_응답은_한_줄로_줄인다() {
+		assertThatThrownBy(() -> fetch("<html>\n\t<body>\r\n점검 중</body>\n</html>"))
+			.hasMessageContaining("<html> <body> 점검 중</body> </html>");
+	}
+
 	private static FetchPage fetchWithResultCode(String code, String message) {
+		return fetch("""
+			{"response":{"header":{"resultCode":"%s","resultMsg":"%s"}}}
+			""".formatted(code, message));
+	}
+
+	private static FetchPage fetch(String body) {
 		RestClient.Builder builder = RestClient.builder();
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-		server.expect(requestTo(REQUEST)).andRespond(withSuccess("""
-			{"response":{"header":{"resultCode":"%s","resultMsg":"%s"}}}
-			""".formatted(code, message), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(REQUEST)).andRespond(withSuccess(body, new MediaType("application", "json", java.nio.charset.StandardCharsets.UTF_8)));
 		return new MarineApiClient(new ObjectMapper(), builder.build()).fetch(REQUEST);
 	}
 }

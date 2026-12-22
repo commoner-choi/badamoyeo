@@ -157,6 +157,90 @@ class BlockFetcherTest {
 		assertThat(outcome.complete()).isFalse();
 	}
 
+	@Test
+	@DisplayName("하나도 받지 못했으면 수집률은 100%가 아니라 0%다")
+	void reportsZeroCoverageWhenNothingWasFetched() {
+		FakeApi api = new FakeApi(256, row -> false);
+		api.failPermanently();
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "down", items -> { });
+
+		assertThat(outcome.complete()).isFalse();
+		assertThat(outcome.coverage()).isZero();
+	}
+
+	@Test
+	@DisplayName("서버가 통째로 죽었으면 끝까지 나누지 않는다 - 범위를 줄여도 똑같이 실패한다")
+	void stopsSplittingWhenTheServerIsDown() {
+		FakeApi api = new FakeApi(256, row -> false);
+		api.failWith(MarineFetchException.Kind.OVERSIZED);
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "down", items -> { });
+
+		assertThat(outcome.requestCount()).as("예산 400번을 다 쓰지 않는다").isLessThanOrEqualTo(60);
+		assertThat(outcome.fetchedCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("손상된 행이 여럿 붙어 있어도 서버 장애로 착각해 멀쩡한 행을 버리지 않는다")
+	void keepsHealthyRowsAroundARunOfBrokenRows() {
+		FakeApi api = new FakeApi(1000, row -> row <= 8 || (row >= 255 && row <= 258));
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "run-of-bad-rows", items -> { });
+
+		assertThat(outcome.fetchedCount()).isEqualTo(1000 - 8 - 4);
+		assertThat(outcome.lostRowCount()).isEqualTo(12);
+	}
+
+	@Test
+	@DisplayName("마지막 블록을 잃으면 실제로 있는 행까지만 잃은 것으로 센다")
+	void countsOnlyExistingRowsAsLost() {
+		FakeApi api = new FakeApi(300, row -> false);
+		api.rateLimitedFromRow = 257;
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "last-block", items -> { });
+
+		assertThat(outcome.fetchedCount()).isEqualTo(256);
+		assertThat(outcome.lostRowCount()).as("257~300행").isEqualTo(44);
+	}
+
+	@Test
+	@DisplayName("마지막 블록까지 다 받고 예산이 딱 떨어지면 잃은 행이 없다")
+	void losesNothingWhenBudgetEndsWithTheLastBlock() {
+		FakeApi api = new FakeApi(300, row -> false);
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 2).fetchAll(api::uri, "exact-budget", items -> { });
+
+		assertThat(outcome.fetchedCount()).isEqualTo(300);
+		assertThat(outcome.complete()).isTrue();
+	}
+
+	@Test
+	@DisplayName("성공 응답인데 행이 모자라면 모자란 만큼 잃은 것으로 남긴다")
+	void recordsRowsMissingFromASuccessfulResponse() {
+		FakeApi api = new FakeApi(600, row -> false);
+		api.missingRow = row -> row == 100;
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "short-page", items -> { });
+
+		assertThat(outcome.fetchedCount()).isEqualTo(599);
+		assertThat(outcome.lostRowCount()).isEqualTo(1);
+		assertThat(outcome.complete()).isFalse();
+	}
+
+	@Test
+	@DisplayName("중간에 '데이터 없음'이 와도 앞에서 안 전체 건수를 잊지 않고 뒤쪽을 계속 받는다")
+	void continuesAfterAnEmptyPageInTheMiddle() {
+		FakeApi api = new FakeApi(1000, row -> false);
+		api.noDataPages.add("2/256");
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "empty-page", items -> { });
+
+		assertThat(outcome.totalCount()).isEqualTo(1000);
+		assertThat(outcome.fetchedCount()).isEqualTo(1000 - 256);
+		assertThat(outcome.lostRowCount()).isEqualTo(256);
+	}
+
 	/**
 	 * 행 번호 기준으로 "이 행이 포함되면 응답 생성에 실패하는" API 를 흉내낸다.
 	 * 요청 정렬이 깨지면 여기서 바로 드러나도록 (pageNo, numOfRows) 조합을 검사한다.
@@ -170,6 +254,8 @@ class BlockFetcherTest {
 		private MarineFetchException.Kind alwaysFailWith;
 		private int rateLimitedFromRow = Integer.MAX_VALUE;
 		private final List<Integer> rateLimitedSizes = new ArrayList<>();
+		private Predicate<Integer> missingRow = row -> false;
+		private final Set<String> noDataPages = new java.util.HashSet<>();
 
 		private FakeApi(int totalCount, Predicate<Integer> brokenRow) {
 			super(MAPPER);
@@ -209,8 +295,14 @@ class BlockFetcherTest {
 			if (++attempts <= failFirstAttempts) {
 				throw new MarineFetchException(MarineFetchException.Kind.TRANSIENT, "flaky");
 			}
+			if (noDataPages.contains(pageNo + "/" + numOfRows)) {
+				return new FetchPage(List.of(), 0);
+			}
 			List<JsonNode> items = new ArrayList<>();
 			for (int row = from; row < from + numOfRows && row <= totalCount; row++) {
+				if (missingRow.test(row)) {
+					continue;
+				}
 				if (brokenRow.test(row)) {
 					throw new MarineFetchException(MarineFetchException.Kind.OVERSIZED,
 						"row " + row + " breaks the response");

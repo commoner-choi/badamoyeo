@@ -33,7 +33,11 @@ public record IngestionResult(
 
 	/** 서버가 알려준 전체 건수 대비 실제로 받아낸 비율. 수집 성공률 지표로 그대로 쓴다. */
 	public double coverage() {
-		return totalCount <= 0 ? 1.0 : (double) fetchedCount / totalCount;
+		if (totalCount <= 0) {
+			// 0건이 정상 응답인 날과, 하나도 받지 못해 전체 건수를 모르는 날을 구분한다.
+			return complete() ? 1.0 : 0.0;
+		}
+		return (double) fetchedCount / totalCount;
 	}
 
 	public int lostRowCount() {

@@ -1,7 +1,6 @@
 package badamoyeo_api.ingestion.scheduler;
 
 import java.time.LocalDate;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -13,28 +12,22 @@ import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import badamoyeo_api.ai.recommendation.service.AiRecommendationService;
-import badamoyeo_api.ingestion.dto.IngestionResult;
-import badamoyeo_api.ingestion.service.MarineForecastIngestionService;
+import badamoyeo_api.ingestion.service.MarineForecastIngestionJob;
 
 @Component
 public class MarineForecastIngestionScheduler {
 	private static final Logger log = LoggerFactory.getLogger(MarineForecastIngestionScheduler.class);
 
-	private final MarineForecastIngestionService ingestionService;
-	private final AiRecommendationService recommendationService;
+	private final MarineForecastIngestionJob ingestionJob;
 	private final boolean enabled;
 	private final boolean runOnStartup;
-	private final AtomicBoolean running = new AtomicBoolean(false);
 
 	public MarineForecastIngestionScheduler(
-		MarineForecastIngestionService ingestionService,
-		AiRecommendationService recommendationService,
+		MarineForecastIngestionJob ingestionJob,
 		@Value("${openapi.marine.ingestion.enabled:false}") boolean enabled,
 		@Value("${openapi.marine.ingestion.run-on-startup:false}") boolean runOnStartup
 	) {
-		this.ingestionService = ingestionService;
-		this.recommendationService = recommendationService;
+		this.ingestionJob = ingestionJob;
 		this.enabled = enabled;
 		this.runOnStartup = runOnStartup;
 	}
@@ -61,18 +54,13 @@ public class MarineForecastIngestionScheduler {
 		if (!enabled) {
 			return;
 		}
-		if (!running.compareAndSet(false, true)) {
-			log.info("Skip marine forecast ingestion because another ingestion is already running. trigger={}", trigger);
-			return;
-		}
-
 		try {
 			log.info("Start marine forecast ingestion. trigger={}", trigger);
-			LocalDate targetDate = LocalDate.now();
-			for (IngestionResult result : ingestionService.ingestAll(targetDate)) {
-				refreshRecommendations(result, targetDate);
+			if (ingestionJob.run(LocalDate.now())) {
+				log.info("Finish marine forecast ingestion. trigger={}", trigger);
+			} else {
+				log.info("Skip marine forecast ingestion because another ingestion is already running. trigger={}", trigger);
 			}
-			log.info("Finish marine forecast ingestion. trigger={}", trigger);
 		} catch (ResponseStatusException exception) {
 			log.warn("Skip marine forecast ingestion. trigger={}, status={}, reason={}",
 				trigger,
@@ -80,22 +68,6 @@ public class MarineForecastIngestionScheduler {
 				exception.getReason());
 		} catch (Exception exception) {
 			log.error("Failed marine forecast ingestion. trigger={}", trigger, exception);
-		} finally {
-			running.set(false);
-		}
-	}
-
-	private void refreshRecommendations(IngestionResult result, LocalDate targetDate) {
-		if (result.savedCount() <= 0) {
-			return;
-		}
-		try {
-			recommendationService.refreshIfChanged(result.experience(), targetDate);
-			log.info("Refreshed AI spot recommendations for all forecast dates. experience={}, baseDate={}",
-				result.experience(), targetDate);
-		} catch (Exception exception) {
-			log.error("Failed to refresh AI spot recommendations. experience={}, forecastDate={}",
-				result.experience(), targetDate, exception);
 		}
 	}
 }
