@@ -11,6 +11,7 @@
 		ORDER BY forecast_date ASC
 	</select>
 
+	<!-- 하루 중 "보통" 이상인 시간대가 하나라도 있는 곳만 후보다. 여섯 곳을 채우려고 나쁜 곳을 추천하지 않는다. -->
 	<select id="findCandidates" resultType="badamoyeo_api.ai.recommendation.dto.AiRecommendationCandidate">
 		SELECT
 			s.id AS spotId,
@@ -40,6 +41,7 @@
 			s.region,
 			mf.forecast_date,
 			s.post_count
+		HAVING SUM(mf.total_index IN ('매우좋음', '좋음', '보통')) &gt; 0
 		ORDER BY
 			AVG(
 				CASE mf.total_index

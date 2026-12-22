@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,8 +29,10 @@ import badamoyeo_api.spot.dto.Experience;
 
 @Service
 public class AiRecommendationService {
+	private static final Logger log = LoggerFactory.getLogger(AiRecommendationService.class);
 	private static final int CANDIDATE_LIMIT = 20;
 	private static final int RECOMMENDATION_LIMIT = 6;
+	private static final int MAX_FAILURES_IN_ROW = 2;
 
 	private final AiRecommendationMapper recommendationMapper;
 	private final AiRecommendationGenerator recommendationGenerator;
@@ -44,41 +48,48 @@ public class AiRecommendationService {
 		this.transactionTemplate = transactionTemplate;
 	}
 
-	public void refresh(String experience, LocalDate forecastDate) {
-		refreshAll(experience, forecastDate, false);
-	}
-
 	/**
 	 * 추천의 근거가 바뀐 날짜만 다시 만든다. AI 사용료를 아끼려고 원래는 추천이 없는 날짜만 만들었는데,
 	 * 그러면 예보가 "매우나쁨"으로 바뀐 장소가 예전 이유와 함께 1위로 남았다.
 	 * 근거는 후보 장소와 시간대별 종합 지수다. 파고 같은 수치는 수집할 때마다 조금씩 바뀌어 넣지 않는다.
+	 *
+	 * <p>AI 가 한 날짜에 잘못 답해도 나머지 날짜는 만든다. 다만 잇달아 실패하면 AI 서버가 문제라고 보고 멈춘다.
+	 * 만들지 못한 날짜는 지문이 그대로 달라서 다음 수집 때 다시 시도한다.
 	 */
-	public void refreshIfChanged(String experience, LocalDate forecastDate) {
-		refreshAll(experience, forecastDate, true);
-	}
-
-	private void refreshAll(String experience, LocalDate baseDate, boolean onlyIfChanged) {
+	public void refreshIfChanged(String experience, LocalDate baseDate) {
 		String normalizedExperience = Experience.from(experience).apiValue();
-		List<LocalDate> recommendationDates = recommendationMapper.findRecommendationForecastDates(
-			normalizedExperience,
-			baseDate
-		);
-		for (LocalDate recommendationDate : recommendationDates) {
-			refreshDate(normalizedExperience, recommendationDate, onlyIfChanged);
+		RuntimeException firstFailure = null;
+		int failuresInRow = 0;
+		for (LocalDate date : recommendationMapper.findRecommendationForecastDates(normalizedExperience, baseDate)) {
+			try {
+				refreshDate(normalizedExperience, date);
+				failuresInRow = 0;
+			} catch (RuntimeException exception) {
+				log.warn("Failed to refresh AI recommendations for one date. experience={}, forecastDate={}, reason={}",
+					normalizedExperience, date, exception.getMessage());
+				firstFailure = firstFailure == null ? exception : firstFailure;
+				if (++failuresInRow >= MAX_FAILURES_IN_ROW) {
+					break;
+				}
+			}
+		}
+		if (firstFailure != null) {
+			throw firstFailure;
 		}
 	}
 
-	private void refreshDate(String experience, LocalDate recommendationDate, boolean onlyIfChanged) {
+	private void refreshDate(String experience, LocalDate recommendationDate) {
 		List<AiRecommendationCandidate> candidates = recommendationMapper.findCandidates(
 			experience,
 			recommendationDate,
 			CANDIDATE_LIMIT
 		);
 		if (candidates.isEmpty()) {
+			recommendationMapper.deleteRecommendations(experience, recommendationDate);
 			return;
 		}
 		String fingerprint = fingerprint(candidates);
-		if (onlyIfChanged && fingerprint.equals(recommendationMapper.findSourceFingerprint(experience, recommendationDate))) {
+		if (fingerprint.equals(recommendationMapper.findSourceFingerprint(experience, recommendationDate))) {
 			return;
 		}
 
