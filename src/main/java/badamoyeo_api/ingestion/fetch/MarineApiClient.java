@@ -29,6 +29,8 @@ public class MarineApiClient {
 
 	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
 	private static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
+	/** 공공데이터포털 표준 결과코드 NODATA_ERROR. */
+	private static final String NO_DATA = "03";
 
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
@@ -53,6 +55,10 @@ public class MarineApiClient {
 		JsonNode envelope = root.has("response") ? root.path("response") : root;
 		JsonNode header = envelope.path("header");
 		String resultCode = header.path("resultCode").asText();
+		if (NO_DATA.equals(resultCode)) {
+			// 그 날짜의 예보가 아직 없다는 정상 응답이다. 실패로 보면 진짜 장애와 구분되지 않는다.
+			return new FetchPage(List.of(), 0);
+		}
 		if (!"00".equals(resultCode)) {
 			throw classifyResultCode(resultCode, header.path("resultMsg").asText("open api request failed"));
 		}
@@ -95,7 +101,8 @@ public class MarineApiClient {
 
 	/**
 	 * 공공데이터포털 표준 결과코드. 03(데이터 없음)은 실패가 아니라 빈 결과이므로 여기 오지 않는다.
-	 * 22/30/31/32(호출 초과, 등록되지 않은 키, 기한 만료, 도메인 불일치)는 재시도해도 달라지지 않는다.
+	 * 22(호출 초과)는 재시도하되 구간을 나누지 않는다. 나누면 요청이 더 늘어난다.
+	 * 30/31/32(등록되지 않은 키, 기한 만료, 도메인 불일치)는 재시도해도 달라지지 않아 바로 포기한다.
 	 */
 	private MarineFetchException classifyResultCode(String resultCode, String resultMsg) {
 		String message = "open api resultCode=" + resultCode + ", resultMsg=" + resultMsg;

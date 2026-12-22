@@ -116,6 +116,19 @@ class BlockFetcherTest {
 	}
 
 	@Test
+	@DisplayName("포기한 블록은 잘 받은 블록으로 세지 않아 블록 크기를 키우지 않는다")
+	void doesNotGrowBlocksAfterGivingUp() {
+		// 1번 행 때문에 첫 블록이 나뉘어 크기가 128로 줄고, 그 뒤는 모두 호출량 제한에 걸린다.
+		FakeApi api = new FakeApi(2048, row -> row == 1);
+		api.rateLimitedFromRow = 257;
+		BlockFetcher fetcher = new BlockFetcher(api, NO_WAIT, 400);
+
+		fetcher.fetchAll(api::uri, "give-up", items -> { });
+
+		assertThat(api.rateLimitedSizes).isNotEmpty().allMatch(size -> size <= 128);
+	}
+
+	@Test
 	@DisplayName("성공한 블록은 실패한 블록보다 먼저 저장되어 남는다")
 	void savesSuccessfulBlocksEvenWhenLaterBlocksFail() {
 		FakeApi api = new FakeApi(512, row -> row > 300);
@@ -155,6 +168,8 @@ class BlockFetcherTest {
 		private int failFirstAttempts;
 		private int attempts;
 		private MarineFetchException.Kind alwaysFailWith;
+		private int rateLimitedFromRow = Integer.MAX_VALUE;
+		private final List<Integer> rateLimitedSizes = new ArrayList<>();
 
 		private FakeApi(int totalCount, Predicate<Integer> brokenRow) {
 			super(MAPPER);
@@ -186,6 +201,10 @@ class BlockFetcherTest {
 
 			if (alwaysFailWith != null) {
 				throw new MarineFetchException(alwaysFailWith, "forced " + alwaysFailWith);
+			}
+			if (from >= rateLimitedFromRow) {
+				rateLimitedSizes.add(numOfRows);
+				throw new MarineFetchException(MarineFetchException.Kind.RATE_LIMITED, "rate limited");
 			}
 			if (++attempts <= failFirstAttempts) {
 				throw new MarineFetchException(MarineFetchException.Kind.TRANSIENT, "flaky");

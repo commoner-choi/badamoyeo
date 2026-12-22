@@ -53,6 +53,11 @@ public final class AdaptiveBlockSize {
 		}
 	}
 
+	/** 나누지 않고 포기한 블록. 크기 탓이 아닐 수 있어 줄이지는 않고, 이어지던 성공만 끊는다. */
+	public void onGivenUp() {
+		cleanStreak = 0;
+	}
+
 	/** 분할이 발생한 블록. 즉시 절반으로 줄인다(승산적 감소). */
 	public void onSplit() {
 		cleanStreak = 0;

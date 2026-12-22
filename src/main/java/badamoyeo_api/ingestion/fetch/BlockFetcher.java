@@ -70,6 +70,7 @@ public class BlockFetcher {
 		while (session.totalCount < 0 || offset < session.totalCount) {
 			int size = alignedSize(offset, blockSize.current());
 			int splitsBefore = session.splitCount;
+			int failuresBefore = session.failedRanges.size();
 
 			List<JsonNode> items = fetchBlock(session, offset, size, 0);
 			if (!items.isEmpty()) {
@@ -79,8 +80,11 @@ public class BlockFetcher {
 
 			if (session.splitCount > splitsBefore) {
 				blockSize.onSplit();
-			} else {
+			} else if (session.failedRanges.size() == failuresBefore) {
+				// 나누지 않고 포기한 블록(호출량 제한 등)은 잘 받은 것이 아니므로 크기를 키우는 근거로 세지 않는다.
 				blockSize.onCleanBlock();
+			} else {
+				blockSize.onGivenUp();
 			}
 
 			if (session.totalCount < 0) {
