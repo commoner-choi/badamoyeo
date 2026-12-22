@@ -20,7 +20,8 @@ public interface PostMapper {
 
 	void insertPost(PostInsertCommand command);
 
-	void updatePost(@Param("postId") Long postId, @Param("request") PostUpdateRequest request);
+	/** 그 사이 지워졌으면 0. */
+	int updatePost(@Param("postId") Long postId, @Param("request") PostUpdateRequest request);
 
 	int deletePost(@Param("postId") Long postId);
 

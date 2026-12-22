@@ -25,6 +25,7 @@ public class WithdrawalService {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void withdraw(Long userId) {
+		lockAffectedRows(userId);
 		List<String> imageUrls = withdrawalMapper.findImageUrls(userId);
 
 		// 남은 글과 장소에 보이는 개수를 먼저 맞춘다. 아래에서 지우고 나면 셀 수 없다.
@@ -35,6 +36,7 @@ public class WithdrawalService {
 		withdrawalMapper.deleteLikes(userId);
 		withdrawalMapper.deleteFavorites(userId);
 		withdrawalMapper.deleteRefreshTokens(userId);
+		withdrawalMapper.deleteEmailCodes(userId);
 		withdrawalMapper.deletePostImages(userId);
 		withdrawalMapper.eraseComments(userId);
 		withdrawalMapper.erasePosts(userId);
@@ -42,5 +44,21 @@ public class WithdrawalService {
 
 		// 다른 사람도 쓰는 사진은 남기고, DB 변경이 확정된 뒤에 지운다.
 		unusedImageCleaner.deleteAfterCommit(imageUrls);
+	}
+
+	/**
+	 * 바꿀 행을 글 -> 장소 -> 사용자 순서로 먼저 잠근다. 글 삭제, 댓글, 좋아요, 토큰 갱신도 이 순서를 따른다.
+	 * 문장마다 되는 대로 잠그면, 같은 글에 반응을 남긴 사람들이 함께 탈퇴할 때 서로의 행을 기다려 데드락이 난다.
+	 */
+	private void lockAffectedRows(Long userId) {
+		List<Long> postIds = withdrawalMapper.findAffectedPostIds(userId);
+		if (!postIds.isEmpty()) {
+			withdrawalMapper.lockPosts(postIds);
+		}
+		List<Long> spotIds = withdrawalMapper.findAffectedSpotIds(userId);
+		if (!spotIds.isEmpty()) {
+			withdrawalMapper.lockSpots(spotIds);
+		}
+		withdrawalMapper.lockUser(userId);
 	}
 }

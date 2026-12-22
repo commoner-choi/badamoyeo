@@ -94,7 +94,8 @@ public class CommentService {
 	public void deleteComment(Long commentId, Long userId) {
 		CommentRow comment = requireActiveComment(commentId);
 		requireWriter(comment, userId);
-
+		// 답글 쓰기처럼 글을 먼저 잠근다. 댓글부터 잠그면, 글을 잡고 이 댓글을 기다리는 답글과 서로 기다려 데드락이 난다.
+		commentMapper.lockActivePost(comment.postId());
 		// 두 번 누른 삭제가 동시에 오면 둘 다 위의 확인을 지난다. 실제로 지운 요청만 댓글 수를 깎는다.
 		if (commentMapper.deleteComment(commentId) == 0) {
 			return;

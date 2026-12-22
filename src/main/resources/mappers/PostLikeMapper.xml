@@ -28,16 +28,19 @@
 			AND user_id = #{userId}
 	</delete>
 
+	<!-- updated_at = updated_at 은 반응 수가 바뀌었다고 글을 고친 시각까지 바뀌지 않게 한다. -->
 	<update id="incrementLikeCount">
 		UPDATE posts
-		SET like_count = like_count + 1
+		SET like_count = like_count + 1,
+			updated_at = updated_at
 		WHERE id = #{postId}
 			AND status = 'ACTIVE'
 	</update>
 
 	<update id="decrementLikeCount">
 		UPDATE posts
-		SET like_count = GREATEST(like_count - 1, 0)
+		SET like_count = GREATEST(like_count - 1, 0),
+			updated_at = updated_at
 		WHERE id = #{postId}
 			AND status = 'ACTIVE'
 	</update>

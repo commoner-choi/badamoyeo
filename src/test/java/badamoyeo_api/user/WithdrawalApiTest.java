@@ -75,7 +75,7 @@ class WithdrawalApiTest extends ApiIntegrationTest {
 			.containsEntry("password", null).containsEntry("status", "DELETED");
 		assertThat(jdbc.queryForObject("SELECT CONCAT(title, content) FROM posts", String.class)).isEmpty();
 		assertThat(jdbc.queryForObject("SELECT content FROM comments", String.class)).isEmpty();
-		for (String table : List.of("post_images", "favorite_spots", "refresh_tokens")) {
+		for (String table : List.of("post_images", "favorite_spots", "refresh_tokens", "email_verification_codes")) {
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
 		}
 	}

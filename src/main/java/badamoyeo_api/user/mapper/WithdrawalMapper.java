@@ -10,6 +10,16 @@ public interface WithdrawalMapper {
 	List<String> findImageUrls(@Param("userId") Long userId);
 
 
+	List<Long> findAffectedPostIds(@Param("userId") Long userId);
+
+	List<Long> lockPosts(@Param("postIds") List<Long> postIds);
+
+	List<Long> findAffectedSpotIds(@Param("userId") Long userId);
+
+	List<Long> lockSpots(@Param("spotIds") List<Long> spotIds);
+
+	Long lockUser(@Param("userId") Long userId);
+
 	void subtractSpotPostCounts(@Param("userId") Long userId);
 
 	void subtractPostCommentCounts(@Param("userId") Long userId);
@@ -19,6 +29,8 @@ public interface WithdrawalMapper {
 	void deleteLikes(@Param("userId") Long userId);
 
 	void deleteFavorites(@Param("userId") Long userId);
+
+	void deleteEmailCodes(@Param("userId") Long userId);
 
 	void deleteRefreshTokens(@Param("userId") Long userId);
 
