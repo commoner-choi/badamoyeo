@@ -10,9 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
+import badamoyeo_api.auth.service.PasswordAttemptRecorder;
 import badamoyeo_api.support.ApiIntegrationTest;
 
 /**
@@ -20,6 +22,9 @@ import badamoyeo_api.support.ApiIntegrationTest;
  * 로그인, 비밀번호 변경, 탈퇴는 같은 비밀번호를 확인하므로 틀린 횟수를 함께 센다.
  */
 class PasswordAttemptLimitApiTest extends ApiIntegrationTest {
+	@Autowired
+	private PasswordAttemptRecorder recorder;
+
 
 	@Test
 	void 로그인에서_5번_틀리면_맞는_비밀번호도_막는다() throws Exception {
@@ -101,5 +106,31 @@ class PasswordAttemptLimitApiTest extends ApiIntegrationTest {
 		return mockMvc.perform(delete("/users/me").header("Authorization", authorization)
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(objectMapper.writeValueAsString(Map.of("password", password))));
+	}
+
+	@Test
+	void 다섯_번째_비교_도중에_서버가_죽어도_잠금은_시간이_지나면_풀린다() throws Exception {
+		// 전에는 횟수를 먼저 5로 올리고 풀릴 시각은 비교한 뒤에 따로 적었다. 그 사이에 죽으면 풀릴 시각이 없어,
+		// 맞는 비밀번호도 끝없이 "요청이 몰렸습니다"(429)를 받았다.
+		signup("서퍼");
+		long userId = jdbc.queryForObject("SELECT id FROM users", Long.class);
+		for (int i = 0; i < 5; i++) {
+			recorder.reserve(userId, 5, 15);
+		}
+
+		login(PASSWORD).andExpect(status().isTooManyRequests());
+		jdbc.update("UPDATE users SET password_locked_until = password_locked_until - INTERVAL 15 MINUTE");
+		login(PASSWORD).andExpect(status().isOk());
+	}
+
+	@Test
+	void 네_번_틀린_뒤_다섯_번째에_맞히면_잠기지_않는다() throws Exception {
+		signup("서퍼");
+		for (int i = 0; i < 4; i++) {
+			login("wrong-password");
+		}
+
+		login(PASSWORD).andExpect(status().isOk());
+		login(PASSWORD).andExpect(status().isOk());
 	}
 }

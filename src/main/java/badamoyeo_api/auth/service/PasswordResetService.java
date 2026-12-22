@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -45,14 +46,16 @@ public class PasswordResetService {
 
 	/**
 	 * 이메일 계정이면 인증번호를, 소셜 계정이면 소셜 로그인 안내를 보낸다. 가입하지 않은 이메일에는 보내지 않는다.
+	 * 번호는 메일을 보내지 않는 경우에도 만들어 둔다. 없으면 틀린 번호를 넣었을 때 "4번 더 틀리면"이 나오는지로 가입 여부를 안다.
 	 * 한도는 가입 여부를 보기 전에 확인해 모든 이메일에 똑같이 적용한다.
 	 * 메일은 입력한 이메일이 아니라 찾은 계정의 이메일로 보낸다. DB 가 같다고 본 두 주소가 메일 서버에서는 다른 사람일 수 있다.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void requestCode(String email, String clientIp) {
 		String normalizedEmail = AuthService.validEmail(email);
 		emailCodeThrottle.check(EmailCodePurpose.PASSWORD_RESET, normalizedEmail, clientIp);
 		UserAuthInfo user = authMapper.findByEmail(normalizedEmail);
+		String code = emailCodeService.issue(EmailCodePurpose.PASSWORD_RESET, user == null ? normalizedEmail : user.email());
 		if (user == null || !"ACTIVE".equals(user.status())) {
 			return;
 		}
@@ -60,7 +63,7 @@ public class PasswordResetService {
 			authMailSender.sendSocialAccountNotice(user.email(), PROVIDER_LABELS.getOrDefault(user.provider(), user.provider()));
 			return;
 		}
-		authMailSender.sendPasswordResetCode(user.email(), emailCodeService.issue(EmailCodePurpose.PASSWORD_RESET, user.email()));
+		authMailSender.sendPasswordResetCode(user.email(), code);
 	}
 
 	/**

@@ -40,7 +40,11 @@ public class EmailCodeService {
 		this.attemptRecorder = attemptRecorder;
 	}
 
-	/** 새 번호를 만들어 저장하고 원문을 돌려준다. 원문은 메일로만 보낸다. */
+	/**
+	 * 새 번호를 만들어 저장하고 원문을 돌려준다. 원문은 메일로만 보낸다.
+	 * 부르는 트랜잭션은 READ COMMITTED 여야 한다. 기본값(REPEATABLE READ)에서는 무효로 만들 예전 번호가 없을 때 supersede 가
+	 * 빈자리(갭)를 잠그고, 서로 다른 두 사람이 같은 빈자리에 번호를 넣으려다 데드락이 난다.
+	 */
 	public String issue(EmailCodePurpose purpose, String email) {
 		String code = "%06d".formatted(random.nextInt(1_000_000));
 		LocalDateTime now = LocalDateTime.now();

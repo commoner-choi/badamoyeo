@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -72,9 +75,34 @@ class PasswordResetApiTest extends ApiIntegrationTest {
 
 		Thread.sleep(200);
 		assertThat(mailbox.sentTo(email)).isEmpty();
-		reset(email, "123456", NEW_PASSWORD)
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("인증번호가 올바르지 않거나 만료되었습니다. 인증번호를 다시 받아 주세요."));
+	}
+
+	@Test
+	void 틀린_인증번호를_넣어도_가입한_이메일인지_알_수_없다() throws Exception {
+		// 전에는 가입한 이메일에만 "4번 더 틀리면"이라고 답해, 번호를 한 번 틀려 보면 가입 여부를 알 수 있었다.
+		signup("서퍼");
+		jdbc.update("INSERT INTO users (email, nickname, provider, provider_id) VALUES (?, '구글', 'GOOGLE', 'g-1')", emailOf("구글"));
+
+		for (int attempt = 1; attempt <= 6; attempt++) {
+			List<String> answers = new ArrayList<>();
+			for (String email : List.of(emailOf("서퍼"), emailOf("없는사람"), emailOf("구글"))) {
+				if (attempt == 1) {
+					requestCode("/auth/password-reset/code", email).andExpect(status().isNoContent());
+				}
+				answers.add(reset(email, "wrong!", NEW_PASSWORD).andExpect(status().isBadRequest())
+					.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+			}
+			assertThat(answers).as(attempt + "번째").containsOnly(answers.get(0));
+		}
+	}
+
+	@Test
+	void 가입하지_않은_이메일은_번호를_맞혀도_계정이_생기거나_로그인되지_않는다() throws Exception {
+		storeCode("PASSWORD_RESET", emailOf("없는사람"), "123456");
+
+		reset(emailOf("없는사람"), "123456", NEW_PASSWORD).andExpect(status().isBadRequest());
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isZero();
 	}
 
 	@Test
@@ -86,7 +114,6 @@ class PasswordResetApiTest extends ApiIntegrationTest {
 
 		String body = mailbox.awaitLatestTo(email).body();
 		assertThat(body).contains("Google").doesNotContainPattern("\\b\\d{6}\\b");
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM email_verification_codes", Long.class)).isZero();
 	}
 
 	@Test

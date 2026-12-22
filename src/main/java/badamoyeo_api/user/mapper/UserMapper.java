@@ -25,7 +25,8 @@ public interface UserMapper {
 
 	UserSecurityInfo findSecurityInfo(@Param("userId") Long userId);
 
-	void updatePassword(@Param("userId") Long userId, @Param("encodedPassword") String encodedPassword);
+	int updatePassword(@Param("userId") Long userId, @Param("encodedPassword") String encodedPassword,
+		@Param("currentEncodedPassword") String currentEncodedPassword);
 
 	/** after 가 있으면 그보다 오래된 글만 준다(offset 은 0). */
 	List<PostListRow> findMyPosts(@Param("userId") Long userId, @Param("after") ListCursor after,

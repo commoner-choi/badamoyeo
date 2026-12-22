@@ -20,21 +20,16 @@ public class PasswordAttemptRecorder {
 	}
 
 	/**
-	 * 비밀번호를 비교하기 전에 시도 한 번을 먼저 센다. 몇 번째 시도인지 돌려주고, 잠겨 있으면 null 이다.
+	 * 비밀번호를 비교하기 전에 시도 한 번을 먼저 센다. 몇 번째 시도인지 돌려주고, 잠겨 있으면 null 이다. 마지막 시도면 함께 잠근다.
 	 * 비교 전에 세야 동시에 보낸 요청들이 모두 잠금 확인을 통과해 한도보다 많이 대입하지 못한다.
 	 * 바깥 트랜잭션은 시작할 때의 스냅숏을 읽으므로, 방금 센 횟수는 이 트랜잭션 안에서 읽는다.
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public Integer reserve(Long userId, int maxFailures) {
-		if (authMapper.reservePasswordAttempt(userId, maxFailures) == 0) {
+	public Integer reserve(Long userId, int maxFailures, int lockMinutes) {
+		if (authMapper.reservePasswordAttempt(userId, maxFailures, lockMinutes) == 0) {
 			return null;
 		}
 		return authMapper.findPasswordFailureCount(userId);
-	}
-
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public void lock(Long userId, int lockMinutes) {
-		authMapper.lockPassword(userId, lockMinutes);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRES_NEW)

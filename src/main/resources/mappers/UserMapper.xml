@@ -55,12 +55,14 @@
 		WHERE id = #{userId}
 	</select>
 
+	<!-- 확인한 비밀번호가 그대로일 때만 바꾼다. 같은 비밀번호로 동시에 온 두 번째 변경이 앞선 변경을 덮지 않게 한다. -->
 	<update id="updatePassword">
 		UPDATE users
 		SET password = #{encodedPassword}
 		WHERE id = #{userId}
 			AND status = 'ACTIVE'
 			AND provider = 'LOCAL'
+			AND password = #{currentEncodedPassword}
 	</update>
 
 	<select id="findMyPosts" resultType="badamoyeo_api.post.dto.PostListRow">

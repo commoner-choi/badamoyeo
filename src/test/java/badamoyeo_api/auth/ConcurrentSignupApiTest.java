@@ -152,4 +152,17 @@ class ConcurrentSignupApiTest extends ApiIntegrationTest {
 		pool.shutdown();
 		return responses;
 	}
+
+	@Test
+	void 서로_다른_사람이_동시에_인증번호를_받아도_모두_받는다() throws Exception {
+		// 예전 번호를 무효로 만드는 UPDATE 가 바꿀 줄이 없으면 빈자리(갭)를 잠근다. 둘이 같은 빈자리를 잠그고
+		// 서로 상대의 자리에 넣으려다 데드락이 나서, 표가 거의 빈 평소에 한 사람이 500 을 받았다.
+		for (int round = 0; round < 5; round++) {
+			String prefix = "r" + round + "u";
+			List<MockHttpServletResponse> responses = runAtOnce(i ->
+				requestCode("/auth/signup/code", emailOf(prefix + i)).andReturn().getResponse());
+
+			assertThat(responses).allSatisfy(r -> assertThat(r.getStatus()).isEqualTo(204));
+		}
+	}
 }

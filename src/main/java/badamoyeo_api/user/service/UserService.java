@@ -166,7 +166,9 @@ public class UserService {
 			warning -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다." + warning));
 		String encodedPassword = passwordEncoder.encode(request.newPassword());
 		return transactionTemplate.execute(status -> {
-			userMapper.updatePassword(userId, encodedPassword);
+			if (userMapper.updatePassword(userId, encodedPassword, user.password()) == 0) {
+				throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인 정보가 바뀌었습니다. 다시 로그인해 주세요.");
+			}
 			return authService.revokeAllAndIssueTokens(userId);
 		});
 	}
