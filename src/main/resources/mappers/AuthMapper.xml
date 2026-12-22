@@ -163,6 +163,7 @@
 	<select id="findTokenState" resultType="badamoyeo_api.auth.dto.UserTokenState">
 		SELECT
 			status,
+			role,
 			token_version AS tokenVersion
 		FROM users
 		WHERE id = #{userId}

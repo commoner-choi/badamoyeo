@@ -33,7 +33,6 @@ class JwtTokenProviderTest {
 		.withInitializer(context -> context.getEnvironment().getPropertySources()
 			.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
 		.withInitializer(new ConfigDataApplicationContextInitializer())
-		.withBean(ObjectMapper.class)
 		.withBean(JwtTokenProvider.class);
 
 	@Test
@@ -62,14 +61,13 @@ class JwtTokenProviderTest {
 			AuthUser user = provider.parseAccessToken(provider.createAccessToken(user("USER"), Instant.now()));
 
 			assertThat(user.userId()).isEqualTo(7L);
-			assertThat(user.role()).isEqualTo("USER");
 		});
 	}
 
 	@Test
 	void 다른_비밀키로_만든_관리자_토큰은_거부한다() {
-		String forged = new JwtTokenProvider(new ObjectMapper(), OTHER_SECRET, 30).createAccessToken(user("ADMIN"), Instant.now());
-		JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper(), SECRET, 30);
+		String forged = new JwtTokenProvider(OTHER_SECRET, 30).createAccessToken(user("ADMIN"), Instant.now());
+		JwtTokenProvider provider = new JwtTokenProvider(SECRET, 30);
 
 		assertThatThrownBy(() -> provider.parseAccessToken(forged))
 			.isInstanceOf(ResponseStatusException.class)
@@ -77,8 +75,37 @@ class JwtTokenProviderTest {
 	}
 
 	@Test
+	void 서명을_뺀_토큰은_거부한다() {
+		Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+		String unsigned = encoder.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8)) + "."
+			+ encoder.encodeToString("{\"sub\":\"1\",\"exp\":4102444800}".getBytes(StandardCharsets.UTF_8)) + ".";
+
+		assertThatThrownBy(() -> new JwtTokenProvider(SECRET, 30).parseAccessToken(unsigned))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasMessageContaining("로그인 정보가 올바르지 않습니다.");
+	}
+
+	@Test
+	void 기한이_지난_토큰은_1초도_더_받지_않는다() throws Exception {
+		long now = Instant.now().getEpochSecond();
+		String expired = signed(Map.of("sub", "7", "ver", 0, "iat", now - 1801, "exp", now - 1));
+
+		assertThatThrownBy(() -> new JwtTokenProvider(SECRET, 30).parseAccessToken(expired))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasMessageContaining("로그인이 만료되었습니다.");
+	}
+
+	@Test
+	void 토큰에_이메일과_닉네임과_권한을_적지_않는다() {
+		String token = new JwtTokenProvider(SECRET, 30).createAccessToken(user("ADMIN"), Instant.now());
+		String payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+
+		assertThat(payload).contains("\"sub\":\"7\"").doesNotContain("example.test", "tester", "ADMIN");
+	}
+
+	@Test
 	void 발급한_토큰에는_토큰_버전이_들어_있다() {
-		JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper(), SECRET, 30);
+		JwtTokenProvider provider = new JwtTokenProvider(SECRET, 30);
 
 		assertThat(provider.parseAccessToken(provider.createAccessToken(user("USER", 3), Instant.now())).tokenVersion()).isEqualTo(3);
 	}
@@ -90,7 +117,7 @@ class JwtTokenProviderTest {
 		String legacy = signed(Map.of("sub", "7", "email", "user@example.test", "nickname", "tester", "role", "USER",
 			"iat", now, "exp", now + 600));
 
-		assertThat(new JwtTokenProvider(new ObjectMapper(), SECRET, 30).parseAccessToken(legacy).tokenVersion()).isZero();
+		assertThat(new JwtTokenProvider(SECRET, 30).parseAccessToken(legacy).tokenVersion()).isZero();
 	}
 
 	private static String signed(Map<String, Object> payload) throws Exception {
