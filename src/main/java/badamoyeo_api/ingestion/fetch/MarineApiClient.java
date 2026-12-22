@@ -4,6 +4,8 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -31,6 +33,9 @@ public class MarineApiClient {
 	private static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
 	/** 공공데이터포털 표준 결과코드 NODATA_ERROR. */
 	private static final String NO_DATA = "03";
+
+	private static final Pattern PORTAL_ERROR_CODE = Pattern.compile("<returnReasonCode>\\s*(\\d+)\\s*</returnReasonCode>");
+	private static final Pattern PORTAL_ERROR_MESSAGE = Pattern.compile("<returnAuthMsg>\\s*(\\w+)\\s*</returnAuthMsg>");
 
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
@@ -133,7 +138,23 @@ public class MarineApiClient {
 		}
 	}
 
+	/**
+	 * 등록되지 않은 키(30), 호출량 초과(22)처럼 포털이 앞에서 막은 요청은 type=json 이어도 XML 로 답한다.
+	 * 잘린 JSON 으로 보고 나눠 받으면, 호출량을 다 쓴 날에 요청을 더 늘린다.
+	 */
+	private void throwIfPortalError(String body) {
+		if (!body.stripLeading().startsWith("<")) {
+			return;
+		}
+		Matcher code = PORTAL_ERROR_CODE.matcher(body);
+		if (code.find()) {
+			Matcher message = PORTAL_ERROR_MESSAGE.matcher(body);
+			throw classifyResultCode(code.group(1), message.find() ? message.group(1) : "open api request failed");
+		}
+	}
+
 	private JsonNode parse(String body) {
+		throwIfPortalError(body);
 		try {
 			return objectMapper.readTree(body);
 		} catch (Exception exception) {

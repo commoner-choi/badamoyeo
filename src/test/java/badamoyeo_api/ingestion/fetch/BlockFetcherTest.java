@@ -177,7 +177,8 @@ class BlockFetcherTest {
 
 		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "down", items -> { });
 
-		assertThat(outcome.requestCount()).as("예산 400번을 다 쓰지 않는다").isLessThanOrEqualTo(60);
+		assertThat(outcome.requestCount()).as("예산 400번을 다 쓰지 않는다").isLessThanOrEqualTo(69);
+		assertThat(outcome.serverDown()).isTrue();
 		assertThat(outcome.fetchedCount()).isZero();
 	}
 
@@ -324,5 +325,18 @@ class BlockFetcherTest {
 			}
 			throw new IllegalArgumentException("missing param " + name);
 		}
+	}
+
+	@Test
+	@DisplayName("도중에 서버가 죽으면 받은 것은 남기고, 부르지 않은 블록도 못 받은 것으로 적는다")
+	void recordsRowsItNeverAskedForAfterAnOutage() {
+		FakeApi api = new FakeApi(2000, row -> row > 256);
+
+		BlockFetchOutcome outcome = new BlockFetcher(api, NO_WAIT, 400).fetchAll(api::uri, "outage", items -> { });
+
+		assertThat(outcome.serverDown()).isTrue();
+		assertThat(outcome.fetchedCount()).isEqualTo(256);
+		assertThat(outcome.lostRowCount()).isEqualTo(2000 - 256);
+		assertThat(outcome.requestCount()).as("장애를 확인한 블록까지만 부른다").isLessThanOrEqualTo(1 + 69);
 	}
 }

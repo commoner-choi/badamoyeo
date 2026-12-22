@@ -43,10 +43,12 @@ public class BlockFetcher {
 	/** 분할 깊이 상한. 256 → 1 이 8단계이므로 그보다 넉넉히 둔다. */
 	private static final int MAX_SPLIT_DEPTH = 12;
 	/**
-	 * 블록이 이만큼 연달아 실패하면 특정 행이 아니라 서버가 문제라고 보고 더 나누지 않는다.
+	 * 블록이 이만큼 연달아 실패하면 특정 행이 아니라 서버가 문제라고 보고 더 나누지 않는다. 그 블록이 끝날 때까지도 성공이 없으면 남은 블록도 부르지 않는다.
 	 * 손상된 행 하나를 찾을 때는 256부터 1까지 최대 9번 연달아 실패하므로 그보다 커야 한다.
 	 */
 	private static final int OUTAGE_AFTER_FAILURES = 16;
+
+	private static final String SERVER_DOWN = "open api looks down";
 
 	private final MarineApiClient client;
 	private final RetryPolicy retryPolicy;
@@ -98,6 +100,13 @@ public class BlockFetcher {
 				break;
 			}
 			offset += size;
+			if (session.serverDown()) {
+				if (offset < session.totalCount) {
+					session.failedRanges.add(new FailedRange(offset + 1, session.totalCount, SERVER_DOWN));
+				}
+				log.warn("Stop ingestion because the open api looks down. label={}, requests={}", label, session.requestCount);
+				break;
+			}
 			if (session.budgetExhausted() && offset < session.totalCount) {
 				session.failedRanges.add(new FailedRange(offset + 1, session.totalCount, "request budget exhausted"));
 				log.warn("Stop ingestion because request budget is exhausted. label={}, requests={}", label, session.requestCount);
@@ -106,7 +115,7 @@ public class BlockFetcher {
 		}
 
 		BlockFetchOutcome outcome = new BlockFetchOutcome(Math.max(session.totalCount, 0), session.fetchedCount,
-			session.requestCount, session.retryCount, session.splitCount, existingRowsOnly(session));
+			session.requestCount, session.retryCount, session.splitCount, existingRowsOnly(session), session.serverDown());
 		log.info("Finished ingestion blocks. label={}, totalCount={}, fetched={}, coverage={}, requests={}, retries={}, splits={}, lostRows={}",
 			label, outcome.totalCount(), outcome.fetchedCount(), String.format("%.4f", outcome.coverage()),
 			outcome.requestCount(), outcome.retryCount(), outcome.splitCount(), outcome.lostRowCount());
@@ -175,7 +184,7 @@ public class BlockFetcher {
 		boolean canSplit = exception.splittable()
 			&& size > 1
 			&& depth < MAX_SPLIT_DEPTH
-			&& session.consecutiveFailures < OUTAGE_AFTER_FAILURES
+			&& !session.serverDown()
 			&& !session.budgetExhausted();
 
 		if (!canSplit) {
@@ -253,6 +262,10 @@ public class BlockFetcher {
 			this.uriFactory = uriFactory;
 			this.label = label;
 			this.budget = budget;
+		}
+
+		private boolean serverDown() {
+			return consecutiveFailures >= OUTAGE_AFTER_FAILURES;
 		}
 
 		private boolean budgetExhausted() {

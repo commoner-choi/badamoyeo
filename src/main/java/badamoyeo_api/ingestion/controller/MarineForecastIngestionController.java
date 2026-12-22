@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import badamoyeo_api.common.DateRange;
 import badamoyeo_api.ingestion.dto.IngestionResult;
 import badamoyeo_api.ingestion.service.MarineForecastIngestionJob;
 
@@ -23,6 +24,6 @@ public class MarineForecastIngestionController {
 	public List<IngestionResult> ingest(
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate
 	) {
-		return ingestionJob.ingestThenRefresh(targetDate);
+		return ingestionJob.ingestThenRefresh(DateRange.require(targetDate));
 	}
 }

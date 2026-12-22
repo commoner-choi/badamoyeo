@@ -30,8 +30,7 @@
 			lng = VALUES(lng),
 			external_place_code = VALUES(external_place_code),
 			external_place_name = VALUES(external_place_name),
-			region = VALUES(region),
-			active = 1
+			region = VALUES(region)
 	</insert>
 
 	<select id="findSpotIds" resultType="badamoyeo_api.ingestion.dto.SpotIdLookup">

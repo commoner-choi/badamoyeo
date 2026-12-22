@@ -19,12 +19,14 @@ public record IngestionResult(
 	int splitCount,
 	List<FailedRange> failedRanges,
 	/** 받았지만 이름·좌표·날짜가 비었거나 잘못돼 저장하지 않은 줄 수 */
-	int skippedCount
+	int skippedCount,
+	/** 공공 API 장애로 보고 도중에 멈췄는지 */
+	boolean serverDown
 ) {
 
 	public static IngestionResult empty(String experience, String reason) {
 		return new IngestionResult(experience, 0, 0, 0, 0, 0, 0,
-			List.of(new FailedRange(1, 0, reason)), 0);
+			List.of(new FailedRange(1, 0, reason)), 0, false);
 	}
 
 	public boolean complete() {

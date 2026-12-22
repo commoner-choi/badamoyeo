@@ -65,4 +65,19 @@ class MarineApiClientTest {
 		server.expect(requestTo(REQUEST)).andRespond(withSuccess(body, new MediaType("application", "json", java.nio.charset.StandardCharsets.UTF_8)));
 		return new MarineApiClient(new ObjectMapper(), builder.build()).fetch(REQUEST);
 	}
+
+	@Test
+	void 포털이_XML로_답한_오류도_같은_기준으로_나눈다() {
+		// type=json 이어도 키 오류와 호출량 초과는 XML 로 온다. 잘린 JSON 으로 보면 다시 부르고 나눠 불러 한도를 더 쓴다.
+		String error = """
+			<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE ERROR</errMsg>
+			<returnAuthMsg>%s</returnAuthMsg><returnReasonCode>%s</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>
+			""";
+
+		assertThatThrownBy(() -> fetch(error.formatted("SERVICE_KEY_IS_NOT_REGISTERED_ERROR", "30")))
+			.hasMessageContaining("SERVICE_KEY_IS_NOT_REGISTERED_ERROR")
+			.isInstanceOfSatisfying(MarineFetchException.class, exception -> assertThat(exception.retryable()).isFalse());
+		assertThatThrownBy(() -> fetch(error.formatted("LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR", "22")))
+			.isInstanceOfSatisfying(MarineFetchException.class, exception -> assertThat(exception.splittable()).isFalse());
+	}
 }

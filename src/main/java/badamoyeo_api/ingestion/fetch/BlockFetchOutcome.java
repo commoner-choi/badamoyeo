@@ -16,7 +16,9 @@ public record BlockFetchOutcome(
 	int requestCount,
 	int retryCount,
 	int splitCount,
-	List<FailedRange> failedRanges
+	List<FailedRange> failedRanges,
+	/** 블록이 잇달아 실패해 서버 장애로 보고 도중에 멈췄다. */
+	boolean serverDown
 ) {
 
 	public boolean complete() {
