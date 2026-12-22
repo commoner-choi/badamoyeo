@@ -61,7 +61,7 @@
 ## 구조
 
 ```mermaid
-flowchart LR
+flowchart TB
     U[사용자] --> FE[Vue 화면]
     FE -->|REST API| BE[Spring Boot API<br/>이 저장소]
     BE --> DB[(MySQL)]
