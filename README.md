@@ -32,6 +32,7 @@ flowchart LR
 - Spring Security
 - MyBatis
 - MySQL
+- Flyway
 - OpenAI Responses API (SSAFY GMS 경유, `RestClient`로 직접 호출)
 - Gradle
 
@@ -54,7 +55,7 @@ flowchart LR
 
 ## Docker로 실행
 
-Docker만 있으면 API와 MySQL을 함께 띄울 수 있습니다. 테이블도 처음 실행할 때 자동으로 만들어집니다.
+Docker만 있으면 API와 MySQL을 함께 띄울 수 있습니다. 테이블은 서버가 뜰 때 Flyway가 만듭니다.
 
 ```bash
 cp .env.example .env
@@ -71,7 +72,7 @@ docker compose up -d --build
 - 가입·비밀번호 찾기 인증 메일은 밖으로 나가지 않고 함께 뜬 Mailpit에 모입니다. `http://localhost:8025`에서 읽습니다(포트는 `MAILPIT_PORT`).
 - `docker compose down`은 데이터를 남기고, `docker compose down -v`는 DB와 업로드 이미지까지 지웁니다.
 - Mailpit은 `localhost:1025`도 엽니다. 서버만 `./gradlew bootRun`으로 띄워도 같은 메일함으로 받습니다.
-- `docs/schema.sql`은 DB가 비어 있을 때만 적용됩니다. 스키마가 바뀌면 `down -v`로 새로 만들거나 변경 SQL을 직접 적용합니다.
+- 스키마가 바뀌면 서버를 다시 띄울 때 새 변경만 적용됩니다. Flyway를 넣기 전에 만든 볼륨은 [DB 변경](#db-변경)의 방법으로 한 번 넘겨받거나 `down -v`로 새로 만듭니다.
 - 상태 확인 주소는 로그인 없이 열려 있고, 상태(`UP`/`DOWN`)만 알려 줍니다. 다른 관리 주소(`/actuator/env` 등)는 열지 않습니다.
   - `/actuator/health/liveness`: 프로세스만 봅니다. DB가 잠깐 끊겼다고 서버를 재시작하면 모든 서버가 함께 재시작을 반복하므로 DB는 보지 않습니다.
   - `/actuator/health/readiness`: DB 연결까지 봅니다. DB가 끊기면 `503`이 되어 그 서버로는 요청을 보내지 않게 합니다.
@@ -81,11 +82,7 @@ docker compose up -d --build
 
 ## 직접 실행 준비
 
-MySQL 데이터베이스를 준비한 뒤 `docs/schema.sql`을 실행해 테이블을 생성합니다.
-
-```bash
-mysql -u {user} -p {database} < docs/schema.sql
-```
+빈 MySQL 데이터베이스만 준비하면 됩니다. 테이블은 서버가 뜰 때 Flyway가 만듭니다.
 
 로컬 기본값은 아래와 같습니다.
 
@@ -244,14 +241,8 @@ AI 호출이나 결과 검증이 실패하면 그 날짜의 기존 추천은 유
 예보는 하루 네 번 다시 받으므로, 추천의 근거(후보 장소와 시간대별 종합 지수)가 바뀐 체험·예보일 조합만
 AI를 다시 호출합니다. 근거를 SHA-256으로 줄여 추천과 함께 저장하고 비교합니다. 파고 같은 수치만 조금 바뀐 경우는
 다시 만들지 않아 AI 사용료를 아낍니다. 전에는 추천이 없는 조합만 만들어, 예보가 "매우나쁨"으로 바뀐 장소가
-예전 이유와 함께 1위로 남았습니다. 기존 DB에는 `docs/ai-recommendation-fingerprint.sql`을 적용합니다.
+예전 이유와 함께 1위로 남았습니다.
 추천 모델은 크레딧 절약을 위해 `gpt-5-mini`로 고정되어 있습니다.
-
-기존 DB에는 먼저 아래 마이그레이션을 적용합니다.
-
-```bash
-mysql -u {user} -p {database} < docs/ai-recommendations.sql
-```
 
 AI 추천은 기존 카드 조회 API에 `sort=ai`를 전달해 조회합니다.
 
@@ -520,9 +511,28 @@ UPDATE users SET role = 'ADMIN' WHERE email = '{email}';
 자기 글에 붙일 수 있고, 그 사진은 올린 사람이 탈퇴해도 남습니다.
 이미 저장된 사진은 바꾸지 않았습니다. 세마포어는 서버 한 대 안에서만 셉니다.
 
+## DB 변경
+
+스키마를 바꿀 때는 `src/main/resources/db/migration/`에 `V2__add_post_tag.sql`처럼 다음 번호의 파일을 더합니다. 이미 적용된 파일은 고치지 않습니다.
+고치면 다음에 서버가 뜰 때 Flyway가 막습니다.
+
+**왜 넣었나**: 전에는 새 DB용 `schema.sql`과 기존 DB용 변경 SQL 10개를 따로 두고 손으로 적용했습니다. 어떤 DB에 무엇을 적용했는지 기록이 없어,
+하나를 빠뜨리면 그 컬럼을 쓰는 요청이 올 때에야 오류로 드러납니다. 지금은 적용한 번호를 DB의 `flyway_schema_history`에 남기고, 테스트와 배포가 같은 파일로 테이블을 만듭니다.
+
+**전부터 쓰던 DB 넘겨받기**: 테이블은 있는데 Flyway 기록이 없으면 서버가 뜨지 않습니다. 변경을 빠뜨린 DB일 수 있어서입니다.
+아래 [DB 문서](#db-문서)의 변경 SQL이 모두 적용됐는지 확인한 뒤, 한 번만 `FLYWAY_BASELINE_ON_MIGRATE=true`로 띄웁니다. 데이터는 그대로 두고 지금 상태를 1번으로 적습니다.
+Docker로 띄울 때는 이 값을 `.env`에 적어야 컨테이너에 전달됩니다. 넘겨받은 뒤에는 지웁니다.
+
+**한계**: 서버가 뜰 때 DB에 접속하므로, 이제 DB가 꺼져 있으면 서버도 뜨지 않습니다. 떠 있는 동안 DB가 끊기는 경우는 전과 같습니다.
+
 ## DB 문서
 
-- `docs/schema.sql`: 신규 DB 생성용 스키마
+- `src/main/resources/db/migration/`: 스키마와 변경의 기준. 서버가 뜰 때 Flyway가 적용합니다.
+
+아래 SQL은 Flyway를 넣기 전에 만든 DB를 지금 스키마로 맞출 때만 씁니다. 새 DB에는 쓰지 않습니다.
+
+- `docs/ai-recommendations.sql`: 기존 DB에 AI 추천과 장소별 분석 표를 만드는 SQL
+- `docs/simplify-ai-spot-analyses.sql`: 기존 DB의 장소별 분석 표에서 쓰지 않는 컬럼 네 개를 지우는 SQL. 그 컬럼이 있는 DB에만 적용
 - `docs/ingestion-optimization.sql`: 기존 DB 보정용 SQL
 - `docs/post-list-index.sql`: 기존 DB에 게시글 목록 인덱스를 추가하는 SQL
 - `docs/access-token-version.sql`: 기존 DB에 토큰 버전 컬럼을 추가하는 SQL (이 기능을 배포하기 전에 한 번 적용)

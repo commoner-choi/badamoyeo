@@ -1,6 +1,6 @@
 -- Badamoyeo ingestion schema fixes for an existing database.
 --
--- New databases should use docs/schema.sql instead.
+-- New databases are created by Flyway (src/main/resources/db/migration) instead.
 -- This file is for upgrading a database that was created before the
 -- marine_forecasts.time_slot NOT NULL fix.
 
