@@ -1,4 +1,4 @@
-# 로컬 실행용. 사용법은 README 의 "Docker로 실행" 참고.
+# 로컬 실행용. 사용법은 docs/setup.md 의 "Docker로 실행" 참고.
 services:
   mysql:
     image: mysql:8.4
