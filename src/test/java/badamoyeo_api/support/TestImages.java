@@ -56,6 +56,15 @@ public final class TestImages {
 		return out.toByteArray();
 	}
 
+	/** 크기만 적힌 무손실 WebP. 크기는 (가로-1) 14비트와 (세로-1) 14비트를 리틀 엔디언으로 적는다. */
+	public static byte[] webpHeaderOnly(int width, int height) {
+		return java.nio.ByteBuffer.allocate(32).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+			.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(18)
+			.put("WEBPVP8L".getBytes(StandardCharsets.US_ASCII)).putInt(5)
+			.put((byte) 0x2f).putInt((width - 1) | (height - 1) << 14)
+			.array();
+	}
+
 	/** 가장 작은 WebP(1x1). */
 	public static byte[] webp() {
 		return java.util.Base64.getDecoder().decode("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");

@@ -20,17 +20,29 @@ public class EmailCodeAttemptRecorder {
 	}
 
 	/**
-	 * 비교하기 전에 시도 한 번을 센다. 세지 못했으면 이미 쓰였거나 한도를 넘은 것이다.
-	 * 상태는 이 새 트랜잭션에서 읽는다. 바깥 트랜잭션은 처음 읽은 시점의 스냅숏을 보므로 방금 다른 요청이 쓴 것을 모른다.
+	 * 번호 줄을 잠그고 한도를 본 뒤, 틀렸을 때만 횟수를 올린다. 맞는 번호를 여러 번 눌러도 틀린 것으로 세지 않는다.
+	 * 잠그지 않으면 한꺼번에 보낸 여러 번호가 모두 횟수가 오르기 전 값을 읽어 한도보다 많이 대입할 수 있다.
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public Attempt reserve(Long codeId, int maxAttempts) {
-		boolean counted = emailCodeMapper.reserveAttempt(codeId, maxAttempts) == 1;
-		EmailCodeState state = emailCodeMapper.findState(codeId);
-		return new Attempt(counted, state.used(), state.attempts());
+	public Attempt record(Long codeId, boolean correct, int maxAttempts) {
+		EmailCodeState state = emailCodeMapper.lockState(codeId);
+		if (state == null || state.used()) {
+			// 줄이 없으면 쓴 번호를 치우는 정기 작업이 방금 지운 것이다.
+			return new Attempt(Result.USED, 0);
+		}
+		if (state.attempts() >= maxAttempts) {
+			return new Attempt(Result.EXHAUSTED, 0);
+		}
+		if (correct) {
+			return new Attempt(Result.CORRECT, maxAttempts - state.attempts());
+		}
+		emailCodeMapper.increaseAttempts(codeId);
+		return new Attempt(Result.WRONG, maxAttempts - state.attempts() - 1);
 	}
 
-	/** counted 가 true 면 number 번째 시도다. */
-	public record Attempt(boolean counted, boolean used, int number) {
+	public enum Result { CORRECT, WRONG, USED, EXHAUSTED }
+
+	/** left 는 앞으로 더 틀릴 수 있는 횟수다. */
+	public record Attempt(Result result, int left) {
 	}
 }

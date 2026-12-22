@@ -31,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  * - 파일 이름과 브라우저가 알려 준 형식이 아니라 내용(앞 바이트)으로 형식을 정하고, 실제로 풀리는지 확인한다.
  * - 긴 변을 maxEdge 로 줄여 목록이 원본 수 MB 를 받지 않게 한다.
  * - EXIF 를 지우면 '돌려 보라'는 방향 정보도 사라지므로, 그 방향대로 미리 돌려 저장한다.
- * GIF 는 움직임을 지키려고 내용만 확인하고 그대로 둔다(GIF 에는 위치 정보를 넣는 표준 자리가 없다).
+ * GIF 는 움직임을 지키려고 내용만 확인하고 그대로 둔다. 그래서 편집 프로그램이 넣은 주석이나 XMP 는 남는다.
  */
 public class ImageSanitizer {
 	private static final String NOT_IMAGE = "사진 파일이 아닙니다. jpg, png, gif, webp 사진을 올려 주세요.";
@@ -39,15 +39,18 @@ public class ImageSanitizer {
 
 	private final int maxEdge;
 	private final long maxPixels;
+	private final long maxWebpPixels;
 	private final Semaphore decoding;
 	private final Duration waitForSlot;
 
 	/**
+	 * @param maxWebpPixels WebP 는 푸는 라이브러리(TwelveMonkeys)가 건너뛰며 읽지 못해 같은 크기의 JPEG 보다 힙을 여러 배 쓴다.
 	 * @param decoding 동시에 풀 수 있는 사진 수. 사진 한 장을 풀면 수십 MB 를 쓰므로 몰려도 메모리가 넘치지 않게 막는다.
 	 */
-	public ImageSanitizer(int maxEdge, long maxPixels, Semaphore decoding, Duration waitForSlot) {
+	public ImageSanitizer(int maxEdge, long maxPixels, long maxWebpPixels, Semaphore decoding, Duration waitForSlot) {
 		this.maxEdge = maxEdge;
 		this.maxPixels = maxPixels;
+		this.maxWebpPixels = maxWebpPixels;
 		this.decoding = decoding;
 		this.waitForSlot = waitForSlot;
 	}
@@ -76,9 +79,10 @@ public class ImageSanitizer {
 				int width = reader.getWidth(0);
 				int height = reader.getHeight(0);
 				// 머리말의 크기만 보고 거절한다. 픽셀을 풀고 나서는 이미 메모리를 쓴 뒤다.
-				if ((long) width * height > maxPixels) {
+				long limit = format == Format.WEBP ? maxWebpPixels : maxPixels;
+				if ((long) width * height > limit) {
 					throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-						"사진이 너무 큽니다. %,d만 화소 이하 사진을 올려 주세요.".formatted(maxPixels / 10_000));
+						"사진이 너무 큽니다. %,d만 화소 이하 사진을 올려 주세요.".formatted(limit / 10_000));
 				}
 				if (format == Format.GIF) {
 					reader.read(0);

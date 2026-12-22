@@ -2,6 +2,8 @@ package badamoyeo_api.ai.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -43,10 +45,10 @@ class AiSpotAnalysisServiceTest {
 			true, "파고가 안정적이어서 추천할 수 있습니다.", updatedAt,
 			LocalDateTime.of(2026, 6, 23, 9, 11)
 		);
-		when(mapper.findSource(1L, null)).thenReturn(source);
+		when(mapper.findSource(eq(1L), any(), any(), any())).thenReturn(source);
 		when(mapper.findAnalysis(10L)).thenReturn(cached);
 
-		AiSpotAnalysisResponse response = service.findOrCreate(1L, null);
+		AiSpotAnalysisResponse response = service.findOrCreate(1L, null, null, () -> { });
 
 		assertThat(response.recommended()).isTrue();
 		assertThat(response.recommendationReason()).contains("파고");
@@ -63,14 +65,13 @@ class AiSpotAnalysisServiceTest {
 			false, "이전 근거",
 			updatedAt.minusHours(6), updatedAt.minusHours(6)
 		);
-		AiSpotAnalysisContent generated = new AiSpotAnalysisContent(
-			true, "파고와 풍속이 안정적이어서 추천합니다."
+		AiSpotAnalysisContent generated = new AiSpotAnalysisContent("파고와 풍속이 안정적이어서 추천합니다."
 		);
-		when(mapper.findSource(1L, null)).thenReturn(source);
+		when(mapper.findSource(eq(1L), any(), any(), any())).thenReturn(source);
 		when(mapper.findAnalysis(10L)).thenReturn(stale);
 		when(generator.generate(source)).thenReturn(generated);
 
-		AiSpotAnalysisResponse response = service.findOrCreate(1L, null);
+		AiSpotAnalysisResponse response = service.findOrCreate(1L, null, null, () -> { });
 
 		assertThat(response.recommendationReason()).contains("파고");
 		verify(mapper).upsertAnalysis(Mockito.any(AiSpotAnalysisSaveRequest.class));
@@ -80,19 +81,19 @@ class AiSpotAnalysisServiceTest {
 	void 같은_예보를_동시에_열면_AI는_한_번만_부르고_결과를_나눠_쓴다() throws Exception {
 		// 예보가 갱신된 직후 여러 사람이 같은 장소를 열면, 전에는 캐시가 비어 있어 모두가 AI 를 따로 불렀다.
 		AiSpotAnalysisSource source = source(LocalDateTime.of(2026, 6, 23, 15, 10));
-		when(mapper.findSource(1L, null)).thenReturn(source);
+		when(mapper.findSource(eq(1L), any(), any(), any())).thenReturn(source);
 		CountDownLatch release = new CountDownLatch(1);
 		AtomicInteger calls = new AtomicInteger();
 		when(generator.generate(source)).thenAnswer(invocation -> {
 			calls.incrementAndGet();
 			release.await(5, TimeUnit.SECONDS);
-			return new AiSpotAnalysisContent(true, "파고가 안정적입니다.");
+			return new AiSpotAnalysisContent("파고가 안정적입니다.");
 		});
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {
-			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null, null, () -> { }));
 			waitUntil(() -> calls.get() == 1);
-			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null, null, () -> { }));
 			Thread.sleep(300);
 			release.countDown();
 
@@ -108,7 +109,7 @@ class AiSpotAnalysisServiceTest {
 	@Test
 	void AI가_실패하면_기다리던_요청도_같은_오류를_받고_다음_요청은_다시_부른다() throws Exception {
 		AiSpotAnalysisSource source = source(LocalDateTime.of(2026, 6, 23, 15, 10));
-		when(mapper.findSource(1L, null)).thenReturn(source);
+		when(mapper.findSource(eq(1L), any(), any(), any())).thenReturn(source);
 		CountDownLatch release = new CountDownLatch(1);
 		AtomicInteger calls = new AtomicInteger();
 		when(generator.generate(source)).thenAnswer(invocation -> {
@@ -116,13 +117,13 @@ class AiSpotAnalysisServiceTest {
 				release.await(5, TimeUnit.SECONDS);
 				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI failed");
 			}
-			return new AiSpotAnalysisContent(false, "바람이 강합니다.");
+			return new AiSpotAnalysisContent("바람이 강합니다.");
 		});
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {
-			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> first = pool.submit(() -> service.findOrCreate(1L, null, null, () -> { }));
 			waitUntil(() -> calls.get() == 1);
-			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null));
+			Future<AiSpotAnalysisResponse> second = pool.submit(() -> service.findOrCreate(1L, null, null, () -> { }));
 			Thread.sleep(300);
 			release.countDown();
 
@@ -133,7 +134,7 @@ class AiSpotAnalysisServiceTest {
 			pool.shutdownNow();
 		}
 
-		assertThat(service.findOrCreate(1L, null).recommendationReason()).isEqualTo("바람이 강합니다.");
+		assertThat(service.findOrCreate(1L, null, null, () -> { }).recommendationReason()).isEqualTo("바람이 강합니다.");
 		assertThat(calls.get()).isEqualTo(2);
 	}
 

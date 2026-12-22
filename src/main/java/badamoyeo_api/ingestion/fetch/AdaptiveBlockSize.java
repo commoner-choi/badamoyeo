@@ -1,7 +1,7 @@
 package badamoyeo_api.ingestion.fetch;
 
 /**
- * 블록 크기를 성공/실패 피드백으로 조절한다 (TCP 혼잡제어의 AIMD와 같은 원리).
+ * 블록 크기를 직전 결과에 맞춰 조절한다. 나눠야 했으면 바로 절반으로 줄이고, 네 번 잇달아 잘 받으면 두 배로 되돌린다.
  *
  * <p>기존 구현은 페이지마다, 카테고리마다, 실행마다 항상 300에서 다시 시작했다.
  * API가 종일 불안정한 날에는 모든 페이지가 "큰 요청 실패 → 축소" 비용을 처음부터 다시 냈다.
@@ -44,7 +44,7 @@ public final class AdaptiveBlockSize {
 		return current;
 	}
 
-	/** 분할 없이 받아낸 블록. 연속으로 쌓이면 크기를 두 배로 되돌린다(가산적 회복). */
+	/** 분할 없이 받아낸 블록. 연속으로 쌓이면 크기를 두 배로 되돌린다. */
 	public void onCleanBlock() {
 		cleanStreak++;
 		if (cleanStreak >= GROW_AFTER_CLEAN_BLOCKS && current < max) {
@@ -53,7 +53,12 @@ public final class AdaptiveBlockSize {
 		}
 	}
 
-	/** 분할이 발생한 블록. 즉시 절반으로 줄인다(승산적 감소). */
+	/** 나누지 않고 포기한 블록. 크기 탓이 아닐 수 있어 줄이지는 않고, 이어지던 성공만 끊는다. */
+	public void onGivenUp() {
+		cleanStreak = 0;
+	}
+
+	/** 분할이 발생한 블록. 즉시 절반으로 줄인다. */
 	public void onSplit() {
 		cleanStreak = 0;
 		current = Math.max(current / 2, min);

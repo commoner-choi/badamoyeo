@@ -24,40 +24,25 @@
 				SELECT mf2.id
 				FROM marine_forecasts mf2
 				WHERE mf2.spot_id = s.id
-				<if test="targetDate != null">
-					AND mf2.forecast_date = #{targetDate}
+				<choose>
+					<when test="targetDate != null">
+						AND mf2.forecast_date = #{targetDate}
+					</when>
+					<otherwise>
+						<!-- 지난 예보는 분석하지 않는다. -->
+						AND mf2.forecast_date &gt;= #{today}
+					</otherwise>
+				</choose>
+				<if test="timeSlot != null">
+					AND mf2.time_slot = #{timeSlot}
 				</if>
 				ORDER BY
-					<if test="targetDate == null">
-						CASE WHEN mf2.forecast_date &gt;= CURRENT_DATE THEN 0 ELSE 1 END,
-						ABS(DATEDIFF(mf2.forecast_date, CURRENT_DATE)),
-					</if>
 					mf2.forecast_date ASC,
 					mf2.time_slot ASC,
 					mf2.id ASC
 				LIMIT 1
 			)
 		WHERE s.id = #{spotId}
-			AND s.active = 1
-	</select>
-
-	<select id="findSourceByForecastId" resultType="badamoyeo_api.ai.analysis.dto.AiSpotAnalysisSource">
-		SELECT
-			s.id AS spotId,
-			mf.id AS forecastId,
-			s.experience,
-			s.name AS spotName,
-			s.region,
-			mf.forecast_date AS forecastDate,
-			mf.time_slot AS timeSlot,
-			mf.total_index AS totalIndex,
-			mf.weather,
-			mf.tide,
-			CAST(mf.metrics AS CHAR) AS metrics,
-			mf.updated_at AS forecastUpdatedAt
-		FROM marine_forecasts mf
-		JOIN spots s ON s.id = mf.spot_id
-		WHERE mf.id = #{forecastId}
 			AND s.active = 1
 	</select>
 

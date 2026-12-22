@@ -81,4 +81,29 @@ class SpotSearchApiTest extends ApiIntegrationTest {
 			VALUES (?, 'surfing', ?, ?, ?)
 			""", spotId, LocalDate.now(), timeSlot, totalIndex);
 	}
+
+	@Test
+	void 낚시는_화면에_보이는_가장_좋은_어종의_지수로_순위를_매긴다() throws Exception {
+		// 같은 시간대에 어종마다 예보가 있다. 화면은 가장 좋은 어종을 보여 주는데 순위는 이름이 앞선 어종으로 매겨,
+		// "매우좋음"으로 보이는 곳이 "보통"인 곳보다 뒤에 있었다.
+		LocalDate date = LocalDate.now().plusDays(1);
+		fishingSpot("가거도", date, "감성돔", "매우나쁨", "참돔", "매우좋음");
+		fishingSpot("거문도", date, "감성돔", "보통", "참돔", "보통");
+
+		mockMvc.perform(get("/spots").param("experience", "fishing").param("targetDate", date.toString()))
+			.andExpect(jsonPath("$.items[*].spotName", contains("가거도", "거문도")));
+		mockMvc.perform(get("/dashboard/markers").param("experience", "fishing").param("targetDate", date.toString()))
+			.andExpect(jsonPath("$[?(@.spotName == '가거도')].totalIndex", contains("매우좋음")));
+	}
+
+	private void fishingSpot(String name, LocalDate date, String... fishAndIndex) {
+		long spotId = createSpot(name, "전남", 34.1, 125.1);
+		jdbc.update("UPDATE spots SET experience = 'fishing' WHERE id = ?", spotId);
+		for (int i = 0; i < fishAndIndex.length; i += 2) {
+			jdbc.update("""
+				INSERT INTO marine_forecasts (spot_id, experience, forecast_date, time_slot, variant_key, total_index, metrics, raw_data)
+				VALUES (?, 'fishing', ?, '오전', ?, ?, JSON_OBJECT('targetFish', ?), JSON_OBJECT())
+				""", spotId, date, fishAndIndex[i], fishAndIndex[i + 1], fishAndIndex[i]);
+		}
+	}
 }

@@ -1,6 +1,7 @@
 package badamoyeo_api.post;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,11 +10,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import badamoyeo_api.comment.service.CommentService;
+import badamoyeo_api.post.dto.PostUpdateRequest;
 import badamoyeo_api.post.service.PostService;
 import badamoyeo_api.support.ApiIntegrationTest;
 
@@ -28,6 +33,8 @@ class ConcurrentDeleteApiTest extends ApiIntegrationTest {
 	private PostService postService;
 	@Autowired
 	private CommentService commentService;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Test
 	void 같은_글을_동시에_여러_번_지워도_글_수는_하나만_줄어든다() throws Exception {
@@ -86,5 +93,39 @@ class ConcurrentDeleteApiTest extends ApiIntegrationTest {
 			result.get();
 		}
 		pool.shutdown();
+	}
+
+	@Test
+	void 지워지는_글을_동시에_고쳐도_지운_글에_사진이_다시_붙지_않는다() throws Exception {
+		String user = signup("서퍼");
+		long postId = createPost(createSpot("인구해변", "강원", 37.969, 128.761), user, "글", List.of());
+		long userId = userIdOf("서퍼");
+		jdbc.update("INSERT INTO post_images (post_id, image_url, sort_order) VALUES (?, '/uploads/posts/00000000-0000-0000-0000-00000000000a.png', 0)", postId);
+		ExecutorService pool = Executors.newSingleThreadExecutor();
+		try {
+			Future<?> update = new TransactionTemplate(transactionManager).execute(status -> {
+				// 삭제가 글을 잡고 있는 동안 수정이 들어온다. 수정은 아직 지워지지 않은 글을 읽고 지난다.
+				jdbc.queryForList("SELECT id FROM posts WHERE id = ? FOR UPDATE", postId);
+				Future<?> pending = pool.submit(() -> postService.updatePost(postId, userId,
+					new PostUpdateRequest("고친 글", "내용", List.of("/uploads/posts/00000000-0000-0000-0000-00000000000a.png"))));
+				sleep();
+				postService.deletePost(postId, userId);
+				return pending;
+			});
+
+			assertThatThrownBy(() -> update.get(10, TimeUnit.SECONDS)).hasMessageContaining("404");
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM post_images WHERE post_id = ?", Integer.class, postId)).isZero();
+		} finally {
+			pool.shutdownNow();
+		}
+	}
+
+	/** 수정이 글을 읽고 잠금을 기다릴 때까지 시간을 준다. */
+	private static void sleep() {
+		try {
+			Thread.sleep(1000);
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+		}
 	}
 }

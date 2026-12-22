@@ -22,6 +22,8 @@ public interface AiRecommendationMapper {
 		@Param("limit") int limit
 	);
 
+	int deleteNoLongerRecommendable(@Param("experience") String experience, @Param("baseDate") LocalDate baseDate);
+
 	void deleteRecommendations(
 		@Param("experience") String experience,
 		@Param("forecastDate") LocalDate forecastDate

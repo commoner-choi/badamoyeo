@@ -11,6 +11,15 @@
 		)
 	</select>
 
+	<!-- 글 줄을 먼저 배타 잠금으로 잡는다. 안 잡으면 자식을 넣을 때 외래키 확인이 공유 잠금을 걸고, 이어 수를 올리다 서로 기다린다. -->
+	<select id="lockActivePost" resultType="long">
+		SELECT id
+		FROM posts
+		WHERE id = #{postId}
+			AND status = 'ACTIVE'
+		FOR UPDATE
+	</select>
+
 	<insert id="insertComment" parameterType="badamoyeo_api.comment.dto.CommentCreateCommand"
 		useGeneratedKeys="true" keyProperty="id">
 		INSERT INTO comments (
@@ -80,16 +89,19 @@
 			AND status = 'ACTIVE'
 	</update>
 
+	<!-- updated_at = updated_at 은 댓글 수가 바뀌었다고 글을 고친 시각까지 바뀌지 않게 한다. -->
 	<update id="incrementPostCommentCount">
 		UPDATE posts
-		SET comment_count = comment_count + 1
+		SET comment_count = comment_count + 1,
+			updated_at = updated_at
 		WHERE id = #{postId}
 			AND status = 'ACTIVE'
 	</update>
 
 	<update id="decrementPostCommentCount">
 		UPDATE posts
-		SET comment_count = GREATEST(comment_count - 1, 0)
+		SET comment_count = GREATEST(comment_count - 1, 0),
+			updated_at = updated_at
 		WHERE id = #{postId}
 			AND status = 'ACTIVE'
 	</update>

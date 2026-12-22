@@ -3,12 +3,14 @@ package badamoyeo_api.ingestion.service;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +45,7 @@ import badamoyeo_api.spot.dto.Experience;
 @Service
 public class MarineForecastIngestionService {
 	private static final Logger log = LoggerFactory.getLogger(MarineForecastIngestionService.class);
+	private static final int MAX_DOWN_IN_ROW = 2;
 	private static final DateTimeFormatter REQUEST_DATE_FORMATTER = DateTimeFormatter.BASIC_ISO_DATE;
 
 	private final MarineForecastIngestionMapper ingestionMapper;
@@ -75,11 +78,20 @@ public class MarineForecastIngestionService {
 
 		LocalDate requestDate = targetDate == null ? LocalDate.now() : targetDate;
 		List<IngestionResult> results = new ArrayList<>();
+		int downInRow = 0;
 		for (ApiSpec spec : apiSpecs()) {
+			// 체험마다 API 가 따로라 하나만 죽었을 수 있다. 둘이 잇달아 죽었으면 공공데이터포털이 문제라고 보고 멈춘다.
+			// 응답이 없는 장애라면 체험 하나에 20초씩 69번을 기다린다.
+			if (downInRow >= MAX_DOWN_IN_ROW) {
+				results.add(IngestionResult.empty(spec.experience().apiValue(), "skipped: open api looks down"));
+				continue;
+			}
 			// 한 카테고리에서 무엇이 터지든 다음 카테고리는 계속한다.
 			// 예전에는 ResponseStatusException 만 잡아서 네트워크 타임아웃이 이 루프를 뚫고 나갔다.
 			try {
-				results.add(ingest(spec, requestDate));
+				IngestionResult result = ingest(spec, requestDate);
+				results.add(result);
+				downInRow = result.serverDown() ? downInRow + 1 : 0;
 			} catch (RuntimeException exception) {
 				log.error("Skip marine forecast experience. experience={}, date={}",
 					spec.experience().apiValue(), requestDate, exception);
@@ -131,7 +143,8 @@ public class MarineForecastIngestionService {
 			outcome.retryCount(),
 			outcome.splitCount(),
 			outcome.failedRanges(),
-			skippedCount[0]);
+			skippedCount[0],
+			outcome.serverDown());
 	}
 
 	private void logSummary(LocalDate requestDate, List<IngestionResult> results) {
@@ -140,10 +153,12 @@ public class MarineForecastIngestionService {
 		int lostRows = results.stream().mapToInt(IngestionResult::lostRowCount).sum();
 		int skippedRows = results.stream().mapToInt(IngestionResult::skippedCount).sum();
 		long incomplete = results.stream().filter(result -> !result.complete()).count();
-		double coverage = totalCount <= 0 ? 1.0 : (double) fetchedCount / totalCount;
+		// 전체 건수조차 모르는 체험은 합계에 들어가지 않는다. 따로 세지 않으면 나머지만 보고 100%로 읽힌다.
+		long unknownTotal = results.stream().filter(result -> !result.complete() && result.totalCount() <= 0).count();
+		double coverage = totalCount > 0 ? (double) fetchedCount / totalCount : (incomplete == 0 ? 1.0 : 0.0);
 
-		log.info("Marine forecast ingestion summary. date={}, coverage={}, totalCount={}, fetched={}, lostRows={}, skippedRows={}, incompleteExperiences={}/{}",
-			requestDate, String.format("%.4f", coverage), totalCount, fetchedCount, lostRows, skippedRows, incomplete, results.size());
+		log.info("Marine forecast ingestion summary. date={}, coverage={}, totalCount={}, fetched={}, lostRows={}, skippedRows={}, incompleteExperiences={}/{}, unknownTotalExperiences={}",
+			requestDate, String.format("%.4f", coverage), totalCount, fetchedCount, lostRows, skippedRows, incomplete, results.size(), unknownTotal);
 
 		for (IngestionResult result : results) {
 			if (!result.complete()) {
@@ -215,7 +230,7 @@ public class MarineForecastIngestionService {
 
 	/**
 	 * 저장할 수 없는 줄을 미리 거른다. 한 줄이라도 예외를 던지면 같은 블록의 다른 줄까지 롤백됐다.
-	 * 길이는 spots.name varchar(200), marine_forecasts 의 문자열 컬럼 길이에 맞춘다.
+	 * 길이는 spots.name varchar(200), spots.external_place_code varchar(100), marine_forecasts 의 문자열 컬럼 길이에 맞춘다.
 	 */
 	private boolean isUsable(ApiSpec spec, JsonNode item, String label) {
 		String problem = problemOf(spec, item);
@@ -227,7 +242,7 @@ public class MarineForecastIngestionService {
 
 	private String problemOf(ApiSpec spec, JsonNode item) {
 		String name = text(item, spec.nameField());
-		if (name == null || name.length() > 200) {
+		if (name == null || name.length() > 200 || spec.placeCode(item).length() > 100) {
 			return "name";
 		}
 		if (!inRange(item, "lat", 90) || !inRange(item, "lot", 180)) {
@@ -243,7 +258,7 @@ public class MarineForecastIngestionService {
 			return "date";
 		}
 		if (tooLong(item, "predcNoonSeCd", 20) || tooLong(item, "totalIndex", 30)
-			|| tooLong(item, "weather", 50) || tooLong(item, "tdlvHrCn", 100)) {
+			|| tooLong(item, "weather", 50) || tooLong(item, "tdlvHrCn", 100) || spec.variantKey(item).length() > 100) {
 			return "text too long";
 		}
 		return null;
@@ -301,8 +316,9 @@ public class MarineForecastIngestionService {
 		);
 	}
 
+	/** 유니크 키(experience, name)의 정렬 규칙은 대소문자와 전각·반각을 가리지 않는다. 가려서 찾으면 저장한 장소의 id 를 못 찾아 블록을 통째로 잃는다. */
 	private String spotKey(String experience, String name) {
-		return experience + "\n" + name;
+		return experience + "\n" + Normalizer.normalize(name, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
 	}
 
 	private String toJson(JsonNode node) {

@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -67,7 +68,10 @@ public class GmsResponsesClient {
 		);
 		request.put("text", Map.of("format", Map.of("type", "json_object")));
 		try {
-			return objectMapper.readValue(outputText(execute(request)), responseType);
+			// json_object 형식은 필드까지 보장하지 않는다. 쓰지 않는 필드가 하나 더 왔다고 이미 값을 치른 응답을 버리지 않는다.
+			return objectMapper.readerFor(responseType)
+				.without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+				.readValue(outputText(execute(request)));
 		} catch (ResponseStatusException exception) {
 			throw exception;
 		} catch (Exception exception) {

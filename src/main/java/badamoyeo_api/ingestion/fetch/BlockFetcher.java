@@ -42,6 +42,13 @@ public class BlockFetcher {
 	private static final int DEFAULT_REQUEST_BUDGET = 400;
 	/** 분할 깊이 상한. 256 → 1 이 8단계이므로 그보다 넉넉히 둔다. */
 	private static final int MAX_SPLIT_DEPTH = 12;
+	/**
+	 * 블록이 이만큼 연달아 실패하면 특정 행이 아니라 서버가 문제라고 보고 더 나누지 않는다. 그 블록이 끝날 때까지도 성공이 없으면 남은 블록도 부르지 않는다.
+	 * 손상된 행 하나를 찾을 때는 256부터 1까지 최대 9번 연달아 실패하므로 그보다 커야 한다.
+	 */
+	private static final int OUTAGE_AFTER_FAILURES = 16;
+
+	private static final String SERVER_DOWN = "open api looks down";
 
 	private final MarineApiClient client;
 	private final RetryPolicy retryPolicy;
@@ -70,6 +77,7 @@ public class BlockFetcher {
 		while (session.totalCount < 0 || offset < session.totalCount) {
 			int size = alignedSize(offset, blockSize.current());
 			int splitsBefore = session.splitCount;
+			int failuresBefore = session.failedRanges.size();
 
 			List<JsonNode> items = fetchBlock(session, offset, size, 0);
 			if (!items.isEmpty()) {
@@ -79,8 +87,11 @@ public class BlockFetcher {
 
 			if (session.splitCount > splitsBefore) {
 				blockSize.onSplit();
-			} else {
+			} else if (session.failedRanges.size() == failuresBefore) {
+				// 나누지 않고 포기한 블록(호출량 제한 등)은 잘 받은 것이 아니므로 크기를 키우는 근거로 세지 않는다.
 				blockSize.onCleanBlock();
+			} else {
+				blockSize.onGivenUp();
 			}
 
 			if (session.totalCount < 0) {
@@ -88,17 +99,23 @@ public class BlockFetcher {
 				log.warn("Abort ingestion block loop because totalCount is unknown. label={}", label);
 				break;
 			}
-			if (session.budgetExhausted()) {
-				session.failedRanges.add(new FailedRange(offset + size + 1, Math.max(session.totalCount, offset + size + 1),
-					"request budget exhausted"));
+			offset += size;
+			if (session.serverDown()) {
+				if (offset < session.totalCount) {
+					session.failedRanges.add(new FailedRange(offset + 1, session.totalCount, SERVER_DOWN));
+				}
+				log.warn("Stop ingestion because the open api looks down. label={}, requests={}", label, session.requestCount);
+				break;
+			}
+			if (session.budgetExhausted() && offset < session.totalCount) {
+				session.failedRanges.add(new FailedRange(offset + 1, session.totalCount, "request budget exhausted"));
 				log.warn("Stop ingestion because request budget is exhausted. label={}, requests={}", label, session.requestCount);
 				break;
 			}
-			offset += size;
 		}
 
 		BlockFetchOutcome outcome = new BlockFetchOutcome(Math.max(session.totalCount, 0), session.fetchedCount,
-			session.requestCount, session.retryCount, session.splitCount, List.copyOf(session.failedRanges));
+			session.requestCount, session.retryCount, session.splitCount, existingRowsOnly(session), session.serverDown());
 		log.info("Finished ingestion blocks. label={}, totalCount={}, fetched={}, coverage={}, requests={}, retries={}, splits={}, lostRows={}",
 			label, outcome.totalCount(), outcome.fetchedCount(), String.format("%.4f", outcome.coverage()),
 			outcome.requestCount(), outcome.retryCount(), outcome.splitCount(), outcome.lostRowCount());
@@ -117,15 +134,47 @@ public class BlockFetcher {
 		return Math.min(desired, largestDivisor);
 	}
 
+	/** 마지막 블록은 전체 건수보다 뒤까지 요청한다. 실제로 있는 행까지만 잃은 것으로 센다. */
+	private static List<FailedRange> existingRowsOnly(Session session) {
+		if (session.totalCount <= 0) {
+			return List.copyOf(session.failedRanges);
+		}
+		return session.failedRanges.stream()
+			.filter(range -> range.fromRow() <= session.totalCount)
+			.map(range -> new FailedRange(range.fromRow(), Math.min(range.toRow(), session.totalCount), range.reason()))
+			.toList();
+	}
+
 	private List<JsonNode> fetchBlock(Session session, int offset, int size, int depth) {
 		int pageNo = offset / size + 1;
 		try {
 			FetchPage page = fetchWithRetry(session, pageNo, size);
-			session.totalCount = page.totalCount();
+			session.consecutiveFailures = 0;
+			// 중간 블록이 "데이터 없음"(0건)으로 와도 앞에서 안 전체 건수를 지우지 않는다. 지우면 뒤쪽을 받지 않고 끝난다.
+			if (page.totalCount() > 0 || session.totalCount < 0) {
+				session.totalCount = page.totalCount();
+			}
+			recordMissingRows(session, offset, size, page.items().size());
 			return page.items();
 		} catch (MarineFetchException exception) {
+			session.consecutiveFailures++;
 			return handleBlockFailure(session, offset, size, depth, exception);
 		}
+	}
+
+	/**
+	 * 성공 응답이어도 있어야 할 행보다 적게 왔으면 모자란 만큼 남긴다.
+	 * 어느 행이 빠졌는지는 응답으로 알 수 없어, 블록의 뒤쪽이 빠진 것으로 적는다.
+	 */
+	private void recordMissingRows(Session session, int offset, int size, int received) {
+		int expected = Math.min(size, session.totalCount - offset);
+		if (received >= expected) {
+			return;
+		}
+		session.failedRanges.add(new FailedRange(offset + received + 1, offset + expected,
+			"response had " + received + " of " + expected + " rows"));
+		log.warn("Ingestion block is short. label={}, rows={}-{}, received={}",
+			session.label, offset + 1, offset + expected, received);
 	}
 
 	private List<JsonNode> handleBlockFailure(Session session, int offset, int size, int depth,
@@ -135,6 +184,7 @@ public class BlockFetcher {
 		boolean canSplit = exception.splittable()
 			&& size > 1
 			&& depth < MAX_SPLIT_DEPTH
+			&& !session.serverDown()
 			&& !session.budgetExhausted();
 
 		if (!canSplit) {
@@ -206,11 +256,16 @@ public class BlockFetcher {
 		private int requestCount;
 		private int retryCount;
 		private int splitCount;
+		private int consecutiveFailures;
 
 		private Session(PageUriFactory uriFactory, String label, int budget) {
 			this.uriFactory = uriFactory;
 			this.label = label;
 			this.budget = budget;
+		}
+
+		private boolean serverDown() {
+			return consecutiveFailures >= OUTAGE_AFTER_FAILURES;
 		}
 
 		private boolean budgetExhausted() {

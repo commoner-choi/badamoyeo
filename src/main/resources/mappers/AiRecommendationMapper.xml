@@ -11,6 +11,7 @@
 		ORDER BY forecast_date ASC
 	</select>
 
+	<!-- 하루 중 "보통" 이상인 시간대가 하나라도 있는 곳만 후보다. 여섯 곳을 채우려고 나쁜 곳을 추천하지 않는다. -->
 	<select id="findCandidates" resultType="badamoyeo_api.ai.recommendation.dto.AiRecommendationCandidate">
 		SELECT
 			s.id AS spotId,
@@ -40,6 +41,7 @@
 			s.region,
 			mf.forecast_date,
 			s.post_count
+		HAVING SUM(mf.total_index IN ('매우좋음', '좋음', '보통')) &gt; 0
 		ORDER BY
 			AVG(
 				CASE mf.total_index
@@ -55,6 +57,21 @@
 			s.name ASC
 		LIMIT #{limit}
 	</select>
+
+	<!-- 예보가 바뀌어 하루 종일 나쁜 곳이 된 추천. 후보를 고르는 조건(findCandidates 의 HAVING)과 같다. -->
+	<delete id="deleteNoLongerRecommendable">
+		DELETE ar
+		FROM ai_spot_recommendations ar
+		WHERE ar.experience = #{experience}
+			AND ar.forecast_date &gt;= #{baseDate}
+			AND NOT EXISTS (
+				SELECT 1
+				FROM marine_forecasts mf
+				WHERE mf.spot_id = ar.spot_id
+					AND mf.forecast_date = ar.forecast_date
+					AND mf.total_index IN ('매우좋음', '좋음', '보통')
+			)
+	</delete>
 
 	<delete id="deleteRecommendations">
 		DELETE FROM ai_spot_recommendations

@@ -19,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.ai.recommendation.dto.AiRecommendationCandidate;
@@ -50,7 +51,7 @@ class AiRecommendationServiceTest {
 			return null;
 		}).when(transactionTemplate).executeWithoutResult(any());
 
-		service.refresh("surfing", date);
+		service.refreshIfChanged("surfing", date);
 
 		verify(mapper).deleteRecommendations("surfing", date);
 		ArgumentCaptor<List<AiRecommendationSaveRequest>> captor = ArgumentCaptor.forClass(List.class);
@@ -74,7 +75,7 @@ class AiRecommendationServiceTest {
 		when(mapper.findCandidates("surfing", date, 20)).thenReturn(candidates);
 		when(generator.generate("surfing", candidates)).thenReturn(generated);
 
-		assertThatThrownBy(() -> service.refresh("surfing", date))
+		assertThatThrownBy(() -> service.refreshIfChanged("surfing", date))
 			.isInstanceOf(ResponseStatusException.class);
 
 		verify(mapper, never()).deleteRecommendations(any(), any());
@@ -103,12 +104,56 @@ class AiRecommendationServiceTest {
 			return null;
 		}).when(transactionTemplate).executeWithoutResult(any());
 
-		service.refresh("surfing", baseDate);
+		service.refreshIfChanged("surfing", baseDate);
 
 		verify(generator).generate("surfing", firstCandidates);
 		verify(generator).generate("surfing", secondCandidates);
 		verify(mapper).deleteRecommendations("surfing", baseDate);
 		verify(mapper).deleteRecommendations("surfing", nextDate);
+	}
+
+	@Test
+	void 한_날짜의_AI_답이_잘못돼도_다음_날짜의_추천은_만든다() {
+		LocalDate first = LocalDate.of(2026, 6, 23);
+		LocalDate second = first.plusDays(1);
+		when(mapper.findRecommendationForecastDates("surfing", first)).thenReturn(List.of(first, second));
+		when(mapper.findCandidates("surfing", first, 20)).thenReturn(candidatesFor(first));
+		when(mapper.findCandidates("surfing", second, 20)).thenReturn(candidatesFor(second));
+		when(generator.generate("surfing", candidatesFor(first))).thenReturn(List.of());
+		when(generator.generate("surfing", candidatesFor(second))).thenReturn(sixItems());
+		runTransactions();
+
+		assertThatThrownBy(() -> service.refreshIfChanged("surfing", first)).isInstanceOf(ResponseStatusException.class);
+
+		verify(mapper, never()).deleteRecommendations("surfing", first);
+		verify(mapper).deleteRecommendations("surfing", second);
+	}
+
+	@Test
+	void AI_서버가_계속_실패하면_남은_날짜까지_부르지_않는다() {
+		LocalDate base = LocalDate.of(2026, 6, 23);
+		List<LocalDate> week = IntStream.range(0, 7).mapToObj(base::plusDays).toList();
+		when(mapper.findRecommendationForecastDates("surfing", base)).thenReturn(week);
+		week.forEach(date -> when(mapper.findCandidates("surfing", date, 20)).thenReturn(candidatesFor(date)));
+		when(generator.generate(any(), any())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "timeout"));
+
+		assertThatThrownBy(() -> service.refreshIfChanged("surfing", base)).isInstanceOf(ResponseStatusException.class);
+
+		verify(generator, Mockito.times(2)).generate(any(), any());
+	}
+
+	private static List<AiRecommendationItem> sixItems() {
+		return IntStream.rangeClosed(1, 6)
+			.mapToObj(rank -> new AiRecommendationItem((long) rank, rank, "추천 이유 " + rank))
+			.toList();
+	}
+
+	private void runTransactions() {
+		Mockito.doAnswer(invocation -> {
+			Consumer<TransactionStatus> callback = invocation.getArgument(0);
+			callback.accept(Mockito.mock(TransactionStatus.class));
+			return null;
+		}).when(transactionTemplate).executeWithoutResult(any());
 	}
 
 	private List<AiRecommendationCandidate> candidates() {

@@ -1,8 +1,10 @@
 package badamoyeo_api.ai.recommendation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,7 +16,9 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.ai.recommendation.dto.AiRecommendationCandidate;
 import badamoyeo_api.ai.recommendation.dto.AiRecommendationItem;
@@ -44,7 +48,7 @@ class StaleRecommendationApiTest extends ApiIntegrationTest {
 		}
 		when(generator.generate(eq("surfing"), any())).thenAnswer(invocation -> {
 			List<AiRecommendationCandidate> candidates = invocation.getArgument(1);
-			return IntStream.range(0, 6)
+			return IntStream.range(0, Math.min(6, candidates.size()))
 				.mapToObj(i -> new AiRecommendationItem(candidates.get(i).spotId(), i + 1, "이유 " + (i + 1)))
 				.toList();
 		});
@@ -70,9 +74,47 @@ class StaleRecommendationApiTest extends ApiIntegrationTest {
 		recommendationService.refreshIfChanged("surfing", DATE);
 
 		verify(generator, times(2)).generate(eq("surfing"), any());
-		assertThat(jdbc.queryForObject("""
+		assertThat(recommendedSpots()).hasSize(5).doesNotContain("해변1");
+	}
+
+	@Test
+	void 갈_만한_곳이_하나도_없는_날은_추천을_비운다() {
+		recommendationService.refreshIfChanged("surfing", DATE);
+		jdbc.update("UPDATE marine_forecasts SET total_index = '나쁨'");
+
+		recommendationService.refreshIfChanged("surfing", DATE);
+
+		// 여섯 곳을 채우려고 나쁜 곳을 추천하지 않는다. 어제 만든 추천도 남기지 않는다.
+		assertThat(recommendedSpots()).isEmpty();
+		verify(generator, times(1)).generate(eq("surfing"), any());
+	}
+
+	private List<String> recommendedSpots() {
+		return jdbc.queryForList("""
 			SELECT s.name FROM ai_spot_recommendations r JOIN spots s ON s.id = r.spot_id
-			WHERE r.forecast_date = ? AND r.rank_no = 6
-			""", String.class, DATE)).isEqualTo("해변1");
+			WHERE r.forecast_date = ? ORDER BY r.rank_no
+			""", String.class, DATE);
+	}
+
+	@Test
+	void AI가_실패해도_하루_종일_나빠진_곳은_추천에서_뺀다() {
+		recommendationService.refreshIfChanged("surfing", DATE);
+		jdbc.update("UPDATE marine_forecasts SET total_index = '매우나쁨' WHERE spot_id = "
+			+ "(SELECT id FROM spots WHERE name = '해변1')");
+		doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI down")).when(generator).generate(eq("surfing"), any());
+
+		assertThatThrownBy(() -> recommendationService.refreshIfChanged("surfing", DATE)).hasMessageContaining("AI down");
+
+		assertThat(recommendedSpots()).hasSize(5).doesNotContain("해변1");
+	}
+
+	@Test
+	void 글_수만_달라져_후보_순서가_바뀌면_AI를_다시_부르지_않는다() {
+		recommendationService.refreshIfChanged("surfing", DATE);
+		jdbc.update("UPDATE spots SET post_count = 5 WHERE name = '해변6'");
+
+		recommendationService.refreshIfChanged("surfing", DATE);
+
+		verify(generator, times(1)).generate(eq("surfing"), any());
 	}
 }

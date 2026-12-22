@@ -23,14 +23,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.ai.dto.ChatCompletionResponse;
-import badamoyeo_api.ai.config.ChatRateLimitConfig;
+import badamoyeo_api.ai.config.AiRateLimitConfig;
 import badamoyeo_api.ai.service.ChatbotService;
 import badamoyeo_api.auth.security.JwtAuthenticationFilter;
 import badamoyeo_api.common.ApiExceptionHandler;
 
 @WebMvcTest(ChatCompletionController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({ApiExceptionHandler.class, ChatRateLimitConfig.class})
+@Import({ApiExceptionHandler.class, AiRateLimitConfig.class})
 @TestPropertySource(properties = "app.ai.chat.limit-per-minute=2")
 class ChatCompletionControllerTest {
 	@Autowired

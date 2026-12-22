@@ -33,7 +33,7 @@ public class PasswordVerifier {
 	 */
 	public void verify(Long userId, String rawPassword, String encodedPassword,
 		Function<String, ResponseStatusException> wrongPassword) {
-		Integer attempt = recorder.reserve(userId, MAX_FAILURES);
+		Integer attempt = recorder.reserve(userId, MAX_FAILURES, LOCK_MINUTES);
 		if (attempt == null) {
 			throw locked(recorder.lockMinutesLeft(userId));
 		}
@@ -42,7 +42,6 @@ public class PasswordVerifier {
 			return;
 		}
 		if (attempt >= MAX_FAILURES) {
-			recorder.lock(userId, LOCK_MINUTES);
 			throw locked(LOCK_MINUTES);
 		}
 		int left = MAX_FAILURES - attempt;

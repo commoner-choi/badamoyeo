@@ -69,6 +69,45 @@ class ConcurrentSignupApiTest extends ApiIntegrationTest {
 	}
 
 	@Test
+	void 틀린_인증번호를_동시에_보내도_5번까지만_대입된다() throws Exception {
+		signup("서퍼");
+		String email = emailOf("서퍼");
+		storeCode("PASSWORD_RESET", email, "123456");
+
+		// 여덟 개가 한꺼번에 와도 모두 횟수가 오르기 전 값을 보고 지나가면 안 된다.
+		runAtOnce(i -> mockMvc.perform(post("/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("email", email, "verificationCode", "00000" + i,
+					"newPassword", "new-password-1", "newPasswordConfirm", "new-password-1"))))
+			.andReturn().getResponse());
+
+		assertThat(jdbc.queryForObject("SELECT MAX(attempts) FROM email_verification_codes WHERE purpose = 'PASSWORD_RESET'", Integer.class))
+			.isEqualTo(5);
+		MockHttpServletResponse correct = mockMvc.perform(post("/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("email", email, "verificationCode", "123456",
+					"newPassword", "new-password-1", "newPasswordConfirm", "new-password-1"))))
+			.andReturn().getResponse();
+		assertThat(correct.getStatus()).isEqualTo(400);
+	}
+
+	@Test
+	void 틀린_비밀번호를_동시에_보내도_5번까지만_대입된다() throws Exception {
+		signup("서퍼");
+		String email = emailOf("서퍼");
+
+		List<MockHttpServletResponse> responses = runAtOnce(i -> login(email, "wrong-password-" + i));
+
+		// 다섯 번째로 틀린 요청부터는 429 다.
+		assertThat(responses).filteredOn(r -> r.getStatus() == 401).hasSizeLessThanOrEqualTo(4);
+		assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsOnly(401, 429);
+		assertThat(login(email, PASSWORD).getStatus()).isEqualTo(429);
+	}
+
+	private MockHttpServletResponse login(String email, String password) throws Exception {
+		return mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+			.content(objectMapper.writeValueAsString(Map.of("email", email, "password", password)))).andReturn().getResponse();
+	}
+
+	@Test
 	void 같은_닉네임으로_동시에_바꾸면_하나만_되고_나머지는_409다() throws Exception {
 		List<String> users = new ArrayList<>();
 		for (int i = 0; i < CLICKS; i++) {
@@ -112,5 +151,18 @@ class ConcurrentSignupApiTest extends ApiIntegrationTest {
 		}
 		pool.shutdown();
 		return responses;
+	}
+
+	@Test
+	void 서로_다른_사람이_동시에_인증번호를_받아도_모두_받는다() throws Exception {
+		// 예전 번호를 무효로 만드는 UPDATE 가 바꿀 줄이 없으면 빈자리(갭)를 잠근다. 둘이 같은 빈자리를 잠그고
+		// 서로 상대의 자리에 넣으려다 데드락이 나서, 표가 거의 빈 평소에 한 사람이 500 을 받았다.
+		for (int round = 0; round < 5; round++) {
+			String prefix = "r" + round + "u";
+			List<MockHttpServletResponse> responses = runAtOnce(i ->
+				requestCode("/auth/signup/code", emailOf(prefix + i)).andReturn().getResponse());
+
+			assertThat(responses).allSatisfy(r -> assertThat(r.getStatus()).isEqualTo(204));
+		}
 	}
 }

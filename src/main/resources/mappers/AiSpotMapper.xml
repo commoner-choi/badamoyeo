@@ -3,6 +3,19 @@
 	"https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="badamoyeo_api.ai.mapper.AiSpotMapper">
 
+	<!-- 오늘부터 가장 가까운 예보 날짜. (experience, forecast_date) 인덱스에서 오늘 이후만 읽는다. -->
+	<select id="findNearestForecastDate" resultType="java.time.LocalDate">
+		SELECT MIN(forecast_date)
+		FROM marine_forecasts
+		WHERE experience IN
+		<foreach collection="experiences" item="experience" open="(" separator="," close=")">#{experience}</foreach>
+			AND forecast_date &gt;= #{today}
+	</select>
+
+	<!--
+		장소마다 그날의 예보 하나를 고른다. 시간대를 정했으면 그 시간대(또는 하루 예보)에서만 고르고,
+		정하지 않았으면 추천은 가장 좋은 시간대, 비추천은 가장 나쁜 시간대다. 오전만 보면 오후가 좋은 날을 놓친다.
+	-->
 	<select id="searchSpots" resultType="badamoyeo_api.ai.dto.AiSpotSearchResult">
 		SELECT
 			s.id AS spotId,
@@ -17,28 +30,43 @@
 			s.post_count AS postCount,
 			CAST(mf.metrics AS CHAR) AS metrics
 		FROM spots s
-		LEFT JOIN marine_forecasts mf
+		JOIN marine_forecasts mf
 			ON mf.id = (
 				SELECT mf2.id
 				FROM marine_forecasts mf2
 				WHERE mf2.spot_id = s.id
-				<if test="targetDate != null">
 					AND mf2.forecast_date = #{targetDate}
+				<if test="timeSlot != null">
+					AND (mf2.time_slot = #{timeSlot} OR mf2.time_slot NOT IN ('오전', '오후'))
 				</if>
 				ORDER BY
-				<if test="targetDate == null">
-					CASE WHEN mf2.forecast_date &gt;= CURRENT_DATE THEN 0 ELSE 1 END,
-					ABS(DATEDIFF(mf2.forecast_date, CURRENT_DATE)),
-				</if>
-					mf2.forecast_date ASC,
+				<choose>
+					<when test="sort == 'worst'">
+						CASE mf2.total_index
+							WHEN '매우나쁨' THEN 1
+							WHEN '나쁨' THEN 2
+							WHEN '보통' THEN 3
+							WHEN '좋음' THEN 4
+							WHEN '매우좋음' THEN 5
+							ELSE 6
+						END ASC,
+					</when>
+					<otherwise>
+						CASE mf2.total_index
+							WHEN '매우좋음' THEN 5
+							WHEN '좋음' THEN 4
+							WHEN '보통' THEN 3
+							WHEN '나쁨' THEN 2
+							WHEN '매우나쁨' THEN 1
+							ELSE 0
+						END DESC,
+					</otherwise>
+				</choose>
 					mf2.time_slot ASC,
 					mf2.id ASC
 				LIMIT 1
 			)
 		WHERE s.active = 1
-		<if test="targetDate != null">
-			AND mf.id IS NOT NULL
-		</if>
 		<if test="experience != null and experience != ''">
 			AND s.experience = #{experience}
 		</if>

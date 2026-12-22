@@ -27,7 +27,11 @@ public record ListCursor(LocalDateTime createdAt, long id) {
 		try {
 			String raw = new String(Base64.getUrlDecoder().decode(cursor.trim()), StandardCharsets.UTF_8);
 			int separator = raw.lastIndexOf('|');
-			return new ListCursor(LocalDateTime.parse(raw.substring(0, separator)), Long.parseLong(raw.substring(separator + 1)));
+			LocalDateTime createdAt = LocalDateTime.parse(raw.substring(0, separator));
+			if (!DateRange.storable(createdAt.toLocalDate())) {
+				throw new IllegalArgumentException("out of range");
+			}
+			return new ListCursor(createdAt, Long.parseLong(raw.substring(separator + 1)));
 		} catch (RuntimeException exception) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID);
 		}

@@ -75,7 +75,7 @@ public class PostService {
 		validatePostRequest(request);
 		PostCreateRequest normalized = normalizeCreateRequest(request);
 		PostCreateRequest normalizedRequest = new PostCreateRequest(normalized.title(), normalized.content(), ownImageUrls(normalized.imageUrls()));
-		if (!postMapper.existsActiveSpot(spotId)) {
+		if (postMapper.lockActiveSpot(spotId) == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "장소를 찾을 수 없습니다.");
 		}
 
@@ -100,7 +100,10 @@ public class PostService {
 		PostRow post = findActivePost(postId, userId);
 		requireWriter(post, userId);
 
-		postMapper.updatePost(postId, normalizedRequest);
+		// 위에서 확인한 뒤 지워졌을 수 있다. 이어 가면 지운 글에 사진이 다시 붙어, 쓰이는 사진으로 보고 파일을 지우지 않는다.
+		if (postMapper.updatePost(postId, normalizedRequest) == 0) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다.");
+		}
 		// 사진 목록을 보내지 않은 수정은 사진을 그대로 둔다. 전에는 사진이 모두 지워졌다.
 		if (normalizedRequest.imageUrls() != null) {
 			List<String> before = imageUrlsOf(postId);

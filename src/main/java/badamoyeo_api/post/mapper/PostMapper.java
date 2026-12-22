@@ -15,11 +15,13 @@ import badamoyeo_api.post.dto.PostUpdateRequest;
 
 @Mapper
 public interface PostMapper {
-	boolean existsActiveSpot(@Param("spotId") Long spotId);
+	/** 있으면 id, 없으면 null. 트랜잭션이 끝날 때까지 그 줄을 잠근다. */
+	Long lockActiveSpot(@Param("spotId") Long spotId);
 
 	void insertPost(PostInsertCommand command);
 
-	void updatePost(@Param("postId") Long postId, @Param("request") PostUpdateRequest request);
+	/** 그 사이 지워졌으면 0. */
+	int updatePost(@Param("postId") Long postId, @Param("request") PostUpdateRequest request);
 
 	int deletePost(@Param("postId") Long postId);
 

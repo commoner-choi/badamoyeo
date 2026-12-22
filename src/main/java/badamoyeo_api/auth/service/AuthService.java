@@ -16,18 +16,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import badamoyeo_api.common.Sha256;
 import badamoyeo_api.auth.dto.AuthResponse;
 import badamoyeo_api.auth.dto.AuthUserResponse;
 import badamoyeo_api.auth.dto.LoginRequest;
-import badamoyeo_api.auth.dto.LogoutRequest;
 import badamoyeo_api.auth.dto.OAuthUserInfo;
 import badamoyeo_api.auth.dto.RefreshTokenRecord;
 import badamoyeo_api.auth.dto.SignupRequest;
-import badamoyeo_api.auth.dto.TokenRefreshRequest;
 import badamoyeo_api.auth.dto.UserAuthInfo;
 import badamoyeo_api.auth.mapper.AuthMapper;
 import badamoyeo_api.auth.security.JwtTokenProvider;
@@ -37,7 +37,12 @@ public class AuthService {
 	public static final int MAX_NICKNAME_LENGTH = 40;
 	private static final int MAX_EMAIL_LENGTH = 255;
 	private static final int MAX_PASSWORD_BYTES = 72;
-	private static final Pattern EMAIL_PATTERN = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+	/**
+	 * 브라우저의 이메일 입력칸(HTML 표준)이 받는 글자만 받는다. users.email 의 정렬 규칙은 악센트를 무시해 vicţim@… 과 victim@… 을
+	 * 같은 계정으로 보지만, 메일 서버에는 서로 다른 주소다. 꺾쇠를 받으면 a<victim@x.com> 이 메일에서는 victim@x.com 이 되어,
+	 * 앞 글자만 바꿔 가며 이메일마다 세는 한도를 피해 한 사람에게 메일을 보낼 수 있다.
+	 */
+	private static final Pattern EMAIL_PATTERN = Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
 	private static final SecureRandom secureRandom = new SecureRandom();
 	/** 같은 쿠키를 쓰는 여러 탭이 거의 동시에 갱신해도 내보내지 않는 시간. */
 	static final Duration ROTATION_GRACE = Duration.ofSeconds(30);
@@ -50,6 +55,7 @@ public class AuthService {
 	private final EmailCodeService emailCodeService;
 	private final EmailCodeThrottle emailCodeThrottle;
 	private final AuthMailSender authMailSender;
+	private final TransactionTemplate transactionTemplate;
 	private final long refreshTokenDays;
 
 	public AuthService(
@@ -60,6 +66,7 @@ public class AuthService {
 		EmailCodeService emailCodeService,
 		EmailCodeThrottle emailCodeThrottle,
 		AuthMailSender authMailSender,
+		TransactionTemplate transactionTemplate,
 		@Value("${auth.jwt.refresh-token-days}") long refreshTokenDays
 	) {
 		this.authMapper = authMapper;
@@ -69,14 +76,20 @@ public class AuthService {
 		this.emailCodeService = emailCodeService;
 		this.emailCodeThrottle = emailCodeThrottle;
 		this.authMailSender = authMailSender;
+		this.transactionTemplate = transactionTemplate;
 		this.refreshTokenDays = refreshTokenDays;
 	}
 
-	/** 가입 인증번호를 메일로 보낸다. 이미 가입한 이메일이면 409 다(가입 화면은 원래 이를 알려 준다). */
-	@Transactional
+	/**
+	 * 가입 인증번호를 메일로 보낸다. 이미 가입한 이메일이면 409 다(가입 화면은 원래 이를 알려 준다).
+	 * 409 도 IP 한도에서 센다. 세지 않으면 주소 목록을 넣어 가입한 이메일을 얼마든지 골라낼 수 있다.
+	 * 격리 수준을 낮추는 이유는 EmailCodeService.issue 에 있다.
+	 */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void requestSignupCode(String email, String clientIp) {
 		String normalizedEmail = validEmail(email);
 		if (authMapper.existsByEmail(normalizedEmail)) {
+			emailCodeThrottle.checkIp(clientIp);
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입된 이메일입니다.");
 		}
 		emailCodeThrottle.check(EmailCodePurpose.SIGNUP, normalizedEmail, clientIp);
@@ -86,8 +99,8 @@ public class AuthService {
 	/**
 	 * 이메일로 받은 인증번호가 맞아야 가입된다. 남의 이메일로 먼저 가입해 진짜 주인을 막지 못하게 한다.
 	 * 입력값과 중복을 먼저 확인해, 닉네임이 겹친 정도로 인증번호를 쓰지 않게 한다.
+	 * 인증번호 비교는 트랜잭션 밖에서 하고(EmailCodeService.verify), 번호 사용·회원 저장·토큰 발급만 한 트랜잭션으로 묶는다.
 	 */
-	@Transactional
 	public AuthResponse signup(SignupRequest request) {
 		validateSignup(request);
 		SignupRequest normalizedRequest = normalizeSignupRequest(request);
@@ -97,14 +110,20 @@ public class AuthService {
 		if (authMapper.existsByNickname(normalizedRequest.nickname())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
 		}
-		emailCodeService.verifyAndConsume(EmailCodePurpose.SIGNUP, normalizedRequest.email(), request.verificationCode());
+		Long codeId = emailCodeService.verify(EmailCodePurpose.SIGNUP, normalizedRequest.email(), request.verificationCode());
+		String encodedPassword = passwordEncoder.encode(normalizedRequest.password());
 
-		authMapper.insertLocalUser(normalizedRequest, passwordEncoder.encode(normalizedRequest.password()));
-		UserAuthInfo user = authMapper.findByEmail(normalizedRequest.email());
-		return issueTokens(user);
+		return transactionTemplate.execute(status -> {
+			emailCodeService.consume(codeId);
+			authMapper.insertLocalUser(normalizedRequest, encodedPassword);
+			return issueTokens(authMapper.findByEmail(normalizedRequest.email()));
+		});
 	}
 
-	@Transactional
+	/**
+	 * 트랜잭션으로 묶지 않는다. 시도 횟수는 PasswordVerifier 가 따로 커밋하고, 남는 쓰기는 토큰 저장 한 줄뿐이다.
+	 * 묶으면 요청 하나가 커넥션을 두 개 쥐어, 풀 크기만큼 동시에 로그인할 때 서로를 기다리며 멈춘다.
+	 */
 	public AuthResponse login(LoginRequest request) {
 		if (request == null || isBlank(request.email()) || isBlank(request.password())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일과 비밀번호를 입력해 주세요.");
@@ -124,11 +143,6 @@ public class AuthService {
 		return issueTokens(user);
 	}
 
-	@Transactional
-	public AuthResponse refresh(TokenRefreshRequest request) {
-		return refresh(request == null ? null : request.refreshToken());
-	}
-
 	/**
 	 * 로그인 유지 토큰으로 액세스 토큰을 새로 받는다. 받을 때마다 로그인 유지 토큰도 새것으로 바꾼다(회전).
 	 * - 이미 바꾼 토큰이 ROTATION_GRACE 안에 다시 오면 다른 탭이 같은 쿠키로 동시에 갱신한 것으로 보고 액세스 토큰만 준다.
@@ -144,13 +158,14 @@ public class AuthService {
 		}
 
 		LocalDateTime now = LocalDateTime.now();
-		RefreshTokenRecord refreshToken = authMapper.findRefreshTokenForUpdate(hash(refreshTokenValue));
+		// 비밀번호 변경처럼 사용자를 먼저, 토큰을 나중에 잠근다. 거꾸로 잠그면 두 요청이 겹칠 때 데드락이 난다.
+		UserAuthInfo user = authMapper.findRefreshTokenOwnerForUpdate(hash(refreshTokenValue));
+		RefreshTokenRecord refreshToken = user == null ? null : authMapper.findRefreshTokenForUpdate(hash(refreshTokenValue));
 		if (refreshToken == null || Boolean.TRUE.equals(refreshToken.revoked()) || !refreshToken.expiresAt().isAfter(now)) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
-		UserAuthInfo user = authMapper.findById(refreshToken.userId());
-		if (user == null || !"ACTIVE".equals(user.status())) {
+		if (!"ACTIVE".equals(user.status())) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 		}
 
@@ -167,15 +182,9 @@ public class AuthService {
 
 		authMapper.markRefreshTokenRotated(refreshToken.id(), now);
 		String nextRefreshToken = createRefreshToken();
-		authMapper.insertRefreshToken(user.userId(), hash(nextRefreshToken), refreshToken.familyId(),
+		saveRefreshToken(user, nextRefreshToken, refreshToken.familyId(),
 			refreshToken.authenticatedAt(), now, refreshToken.expiresAt());
-		// 토큰 버전은 재사용을 감지하면 바뀐다. 같은 트랜잭션에서 다시 읽은 사용자로 액세스 토큰을 만든다.
 		return new AuthResponse(jwtTokenProvider.createAccessToken(user, loggedInAt), nextRefreshToken, toUserResponse(user));
-	}
-
-	@Transactional
-	public void logout(LogoutRequest request) {
-		logout(request == null ? null : request.refreshToken());
 	}
 
 	/** 이 로그인에서 이어진 토큰(예전에 바꾼 것 포함)을 모두 끊는다. 예전 토큰이 남으면 로그아웃 뒤에도 재사용 경보가 울린다. */
@@ -231,8 +240,19 @@ public class AuthService {
 		LocalDateTime now = LocalDateTime.now();
 		String accessToken = jwtTokenProvider.createAccessToken(user, now.atZone(ZoneId.systemDefault()).toInstant());
 		String refreshToken = createRefreshToken();
-		authMapper.insertRefreshToken(user.userId(), hash(refreshToken), UUID.randomUUID().toString(), now, now, now.plusDays(refreshTokenDays));
+		saveRefreshToken(user, refreshToken, UUID.randomUUID().toString(), now, now, now.plusDays(refreshTokenDays));
 		return new AuthResponse(accessToken, refreshToken, toUserResponse(user));
+	}
+
+	/**
+	 * 비밀번호를 확인한 뒤 토큰을 넣기 전에 비밀번호가 바뀌면 넣지 않는다.
+	 * 전에는 이때 옛 비밀번호로 만든 로그인이 "모든 기기에서 로그아웃" 뒤에도 남았다.
+	 */
+	private void saveRefreshToken(UserAuthInfo user, String refreshToken, String familyId, LocalDateTime authenticatedAt,
+		LocalDateTime createdAt, LocalDateTime expiresAt) {
+		if (authMapper.insertRefreshToken(user, hash(refreshToken), familyId, authenticatedAt, createdAt, expiresAt) == 0) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인 정보가 바뀌었습니다. 다시 로그인해 주세요.");
+		}
 	}
 
 	private AuthUserResponse toUserResponse(UserAuthInfo user) {

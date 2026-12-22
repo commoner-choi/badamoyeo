@@ -70,7 +70,10 @@ public class KakaoOAuthClient {
 		}
 
 		String accessToken = requestAccessToken(code);
-		JsonNode user = requestUserInfo(accessToken);
+		return toUserInfo(requestUserInfo(accessToken));
+	}
+
+	static OAuthUserInfo toUserInfo(JsonNode user) {
 		String providerId = text(user, "id");
 		JsonNode kakaoAccount = user.path("kakao_account");
 		JsonNode profile = kakaoAccount.path("profile");
@@ -81,7 +84,10 @@ public class KakaoOAuthClient {
 		if (providerId == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "invalid kakao user info");
 		}
-		if (email == null) {
+		// 카카오가 확인하지 않은 이메일은 남의 주소일 수 있다. 그대로 저장하면 진짜 주인이 가입하지 못한다.
+		boolean verified = kakaoAccount.path("is_email_valid").asBoolean(false)
+			&& kakaoAccount.path("is_email_verified").asBoolean(false);
+		if (email == null || !verified) {
 			email = "kakao_" + providerId + "@kakao.local";
 		}
 
@@ -134,7 +140,7 @@ public class KakaoOAuthClient {
 		}
 	}
 
-	private String text(JsonNode node, String field) {
+	private static String text(JsonNode node, String field) {
 		JsonNode value = node.path(field);
 		if (value.isMissingNode() || value.isNull()) {
 			return null;

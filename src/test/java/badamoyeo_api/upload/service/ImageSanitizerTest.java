@@ -25,7 +25,7 @@ import badamoyeo_api.support.TestImages;
  * 휴대폰 사진에는 찍은 위치(GPS)가 들어 있어, 그대로 저장하면 글을 보는 누구나 사진을 내려받아 위치를 알 수 있었다.
  */
 class ImageSanitizerTest {
-	private final ImageSanitizer sanitizer = new ImageSanitizer(2048, 40_000_000, new Semaphore(2), Duration.ofSeconds(5));
+	private final ImageSanitizer sanitizer = new ImageSanitizer(2048, 40_000_000, 4_200_000, new Semaphore(2), Duration.ofSeconds(5));
 
 	@Test
 	void 사진에_든_위치_정보와_주석을_지운다() throws IOException {
@@ -108,11 +108,19 @@ class ImageSanitizerTest {
 	}
 
 	@Test
+	void WebP는_풀_때_메모리를_훨씬_많이_써서_더_작은_것만_받는다() {
+		// 같은 1,200만 화소를 푸는 데 JPEG 는 힙 64MB 로 되지만 WebP 는 384MB 가 필요했다. 70KB 짜리 4천만 화소 WebP 두 장이면 힙 1GB 가 넘쳤다.
+		assertThatThrownBy(() -> sanitizer.clean(TestImages.webpHeaderOnly(3000, 3000)))
+			.isInstanceOfSatisfying(ResponseStatusException.class, exception ->
+				assertThat(exception.getReason()).isEqualTo("사진이 너무 큽니다. 420만 화소 이하 사진을 올려 주세요."));
+	}
+
+	@Test
 	void 동시에_처리하는_사진이_많으면_잠시_후_다시_시도하게_한다() throws InterruptedException {
 		// 사진 한 장을 풀면 수십 MB 를 쓴다. 한꺼번에 몰려도 메모리가 넘치지 않게 동시에 푸는 수를 제한한다.
 		Semaphore busy = new Semaphore(1);
 		busy.acquire();
-		ImageSanitizer limited = new ImageSanitizer(2048, 40_000_000, busy, Duration.ofMillis(50));
+		ImageSanitizer limited = new ImageSanitizer(2048, 40_000_000, 4_200_000, busy, Duration.ofMillis(50));
 
 		assertThatThrownBy(() -> limited.clean(TestImages.png(10, 10)))
 			.isInstanceOfSatisfying(ResponseStatusException.class, exception -> {

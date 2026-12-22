@@ -18,4 +18,8 @@ public record AiSpotAnalysisSource(
 	Map<String, Object> metrics,
 	LocalDateTime forecastUpdatedAt
 ) {
+	/** 챗봇과 같은 기준이다. "보통"은 갈 수는 있어도 추천하지는 않는다. */
+	public boolean recommended() {
+		return "매우좋음".equals(totalIndex) || "좋음".equals(totalIndex);
+	}
 }

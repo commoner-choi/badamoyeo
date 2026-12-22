@@ -15,6 +15,41 @@
 		WHERE p.user_id = #{userId}
 	</select>
 
+	<!-- 탈퇴하며 바꿀 글: 내가 쓴 글, 댓글을 단 글, 좋아요를 누른 글. -->
+	<select id="findAffectedPostIds" resultType="long">
+		SELECT id FROM posts WHERE user_id = #{userId}
+		UNION
+		SELECT post_id FROM comments WHERE user_id = #{userId}
+		UNION
+		SELECT post_id FROM post_likes WHERE user_id = #{userId}
+	</select>
+
+	<select id="lockPosts" resultType="long">
+		SELECT id
+		FROM posts
+		WHERE id IN
+		<foreach collection="postIds" item="postId" open="(" separator="," close=")">#{postId}</foreach>
+		ORDER BY id
+		FOR UPDATE
+	</select>
+
+	<select id="findAffectedSpotIds" resultType="long">
+		SELECT DISTINCT spot_id FROM posts WHERE user_id = #{userId}
+	</select>
+
+	<select id="lockSpots" resultType="long">
+		SELECT id
+		FROM spots
+		WHERE id IN
+		<foreach collection="spotIds" item="spotId" open="(" separator="," close=")">#{spotId}</foreach>
+		ORDER BY id
+		FOR UPDATE
+	</select>
+
+	<select id="lockUser" resultType="long">
+		SELECT id FROM users WHERE id = #{userId} FOR UPDATE
+	</select>
+
 	<update id="subtractSpotPostCounts">
 		UPDATE spots s
 		JOIN (
@@ -36,7 +71,8 @@
 				AND status = 'ACTIVE'
 			GROUP BY post_id
 		) mine ON mine.post_id = p.id
-		SET p.comment_count = GREATEST(p.comment_count - mine.cnt, 0)
+		SET p.comment_count = GREATEST(p.comment_count - mine.cnt, 0),
+			p.updated_at = p.updated_at
 	</update>
 
 	<update id="subtractPostLikeCounts">
@@ -44,7 +80,8 @@
 		JOIN post_likes pl
 			ON pl.post_id = p.id
 			AND pl.user_id = #{userId}
-		SET p.like_count = GREATEST(p.like_count - 1, 0)
+		SET p.like_count = GREATEST(p.like_count - 1, 0),
+			p.updated_at = p.updated_at
 	</update>
 
 	<delete id="deleteLikes">
@@ -53,6 +90,14 @@
 
 	<delete id="deleteFavorites">
 		DELETE FROM favorite_spots WHERE user_id = #{userId}
+	</delete>
+
+	<!-- 인증번호 줄에는 이메일이 그대로 있다. users 의 이메일을 지우기 전에 부른다. -->
+	<delete id="deleteEmailCodes">
+		DELETE c
+		FROM email_verification_codes c
+		JOIN users u ON u.email = c.email
+		WHERE u.id = #{userId}
 	</delete>
 
 	<delete id="deleteRefreshTokens">

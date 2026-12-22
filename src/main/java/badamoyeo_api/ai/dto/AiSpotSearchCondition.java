@@ -7,6 +7,7 @@ public record AiSpotSearchCondition(
 	String region,
 	String keyword,
 	LocalDate targetDate,
+	String timeSlot,
 	String sort,
 	int limit
 ) {

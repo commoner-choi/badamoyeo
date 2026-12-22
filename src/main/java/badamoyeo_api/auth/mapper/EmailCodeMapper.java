@@ -18,9 +18,10 @@ public interface EmailCodeMapper {
 
 	EmailCodeRow findLatestUnused(@Param("email") String email, @Param("purpose") String purpose);
 
-	int reserveAttempt(@Param("id") Long id, @Param("maxAttempts") int maxAttempts);
+	/** 번호 줄을 잠그고 상태를 읽는다. 줄이 없으면 null 이다. */
+	EmailCodeState lockState(@Param("id") Long id);
 
-	EmailCodeState findState(@Param("id") Long id);
+	void increaseAttempts(@Param("id") Long id);
 
 	/** 아직 쓰이지 않았을 때만 쓴 것으로 표시한다. 동시에 같은 번호로 보내도 하나만 1을 받는다. */
 	int consume(@Param("id") Long id, @Param("now") LocalDateTime now);
